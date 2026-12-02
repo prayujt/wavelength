@@ -2155,15 +2155,9 @@ test('plays a library track on a speaker only after destination confirmation', a
     },
   );
   await page.goto('/');
-  await page
-    .getByRole('button', { name: 'More options for First Light' })
-    .first()
-    .click();
-  await page
-    .getByRole('button', { name: 'Play on speaker', exact: true })
-    .filter({ visible: true })
-    .last()
-    .click();
+  const row = page.locator(`[data-track-id="${track.id}"]`);
+  await row.getByRole('button', { name: 'More options for First Light' }).click();
+  await row.getByRole('button', { name: 'Play on speaker', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Play on speaker' });
   await expect(dialog.getByText('Office', { exact: true })).toBeVisible();
   await dialog.getByRole('radio', { name: 'Desk' }).check();
