@@ -2122,6 +2122,10 @@ test('plays a library track on a speaker only after destination confirmation', a
   page,
 }) => {
   await signedIn(page, true);
+  await page.route(
+    '**/wavelength.v1.DevicePlaybackService/GetDeviceQueue',
+    (route) => route.fulfill({ status: 501, json: { code: 'unimplemented' } }),
+  );
   const played: unknown[] = [];
   await page.route(
     '**/wavelength.v1.DevicePlaybackService/ListPlaybackDevices',
@@ -2165,6 +2169,9 @@ test('plays a library track on a speaker only after destination confirmation', a
   const dialog = page.getByRole('dialog', { name: 'Play on speaker' });
   await expect(dialog.getByText('Office', { exact: true })).toBeVisible();
   await dialog.getByRole('radio', { name: 'Desk' }).check();
+  await expect(
+    dialog.getByText('The speaker queue is not available.'),
+  ).toBeVisible();
   expect(played).toHaveLength(0);
   await dialog
     .getByRole('button', { name: 'Play on speaker', exact: true })
@@ -2172,5 +2179,302 @@ test('plays a library track on a speaker only after destination confirmation', a
   await expect(dialog.getByText('Playing on Desk.')).toBeVisible();
   expect(played).toEqual([
     { trackId: track.id, deviceId: 'desk', requestId: expect.any(String) },
+  ]);
+});
+
+const devicePlayback = '**/wavelength.v1.DevicePlaybackService';
+const speakerItem = (id: string, title: string) => ({
+  id,
+  trackId: track.id,
+  title,
+  artist: track.artist,
+});
+
+async function mockSpeakerList(page: Page) {
+  await page.route(`${devicePlayback}/ListPlaybackDevices`, (route) =>
+    route.fulfill({
+      json: {
+        devices: [
+          { id: 'desk', name: 'Desk', locationName: 'Office' },
+          { id: 'bed', name: 'Bedroom', locationName: 'Home' },
+        ],
+      },
+    }),
+  );
+}
+
+test('adds copies after choosing a speaker and leaves the browser queue alone', async ({
+  page,
+}) => {
+  await signedIn(page, true);
+  await mockSpeakerList(page);
+  const writes: Record<string, unknown>[] = [];
+  const reads: string[] = [];
+  const unexpected: string[] = [];
+  page.on('request', (request) => {
+    const method = new URL(request.url()).pathname.split('/').pop()!;
+    if (['SaveQueue', 'RecordPlay', 'PlayOnDevice'].includes(method))
+      unexpected.push(method);
+  });
+  const existing = speakerItem('existing', 'After Hours');
+  const copies = [
+    speakerItem('copy-a', track.title),
+    speakerItem('copy-b', track.title),
+  ];
+  const queue = {
+    deviceId: 'bed',
+    revision: 'v1',
+    state: 'idle',
+    items: [existing],
+  };
+  await page.route(`${devicePlayback}/GetDeviceQueue`, (route) => {
+    reads.push(route.request().postDataJSON().deviceId);
+    return route.fulfill({ json: queue });
+  });
+  await page.route(`${devicePlayback}/UpdateDeviceQueue`, (route) => {
+    const request = route.request().postDataJSON();
+    writes.push(request);
+    const items =
+      request.action === 'insert_next'
+        ? [...copies, existing]
+        : [...copies, existing, speakerItem('copy-c', track.title)];
+    return route.fulfill({
+      json: { ...queue, revision: `v${writes.length + 1}`, items },
+    });
+  });
+  await page.goto('/');
+  await page
+    .getByRole('button', { name: 'More options for First Light' })
+    .click();
+  await page
+    .locator(`[data-track-id="${track.id}"]`)
+    .getByRole('button', { name: 'Play on speaker', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Play on speaker' });
+  expect(reads).toEqual([]);
+  await dialog.getByRole('radio', { name: 'Bedroom' }).check();
+  const region = dialog.getByRole('region', { name: 'Bedroom speaker queue' });
+  await expect(region.getByText('After Hours', { exact: true })).toBeVisible();
+  expect(reads).toEqual(['bed']);
+  expect(writes).toEqual([]);
+  await region.getByLabel('Copies').fill('0');
+  await expect(
+    region.getByRole('button', { name: 'Play next on speaker' }),
+  ).toBeDisabled();
+  await region.getByLabel('Copies').fill('2');
+  await region.getByRole('button', { name: 'Play next on speaker' }).click();
+  await expect(region.getByRole('listitem').locator('strong')).toHaveText([
+    track.title,
+    track.title,
+    'After Hours',
+  ]);
+  await region.getByLabel('Copies').fill('1');
+  await region.getByRole('button', { name: 'Add to speaker queue' }).click();
+  await expect(region.getByRole('listitem').locator('strong')).toHaveText([
+    track.title,
+    track.title,
+    'After Hours',
+    track.title,
+  ]);
+  expect(writes).toEqual([
+    {
+      deviceId: 'bed',
+      expectedRevision: 'v1',
+      requestId: expect.any(String),
+      action: 'insert_next',
+      tracks: [{ trackId: track.id, copies: 2 }],
+    },
+    {
+      deviceId: 'bed',
+      expectedRevision: 'v2',
+      requestId: expect.any(String),
+      action: 'append',
+      tracks: [{ trackId: track.id, copies: 1 }],
+    },
+  ]);
+  expect(writes[0].requestId).not.toBe(writes[1].requestId);
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('.now-playing strong')).toHaveText(
+    'Nothing playing yet',
+  );
+  await page.getByRole('button', { name: 'Show queue' }).click();
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Playback queue' })
+      .getByText('Add a song to start your queue.'),
+  ).toBeVisible();
+  expect(unexpected).toEqual([]);
+});
+
+test('reuses uncertain speaker requests but does not replay conflicts', async ({
+  page,
+}) => {
+  await signedIn(page, true);
+  await mockSpeakerList(page);
+  const writes: Record<string, unknown>[] = [];
+  const reads: string[] = [];
+  const original = [
+    speakerItem('a', 'First copy'),
+    speakerItem('b', 'Second copy'),
+  ];
+  const guest = speakerItem('guest', 'Guest track');
+  await page.route(`${devicePlayback}/GetDeviceQueue`, (route) => {
+    const { deviceId } = route.request().postDataJSON();
+    reads.push(deviceId);
+    return route.fulfill({
+      json: {
+        deviceId,
+        revision: writes.length ? 'new' : 'base',
+        state: 'idle',
+        items:
+          deviceId === 'bed'
+            ? []
+            : writes.length
+              ? [...original, guest]
+              : original,
+      },
+    });
+  });
+  await page.route(`${devicePlayback}/UpdateDeviceQueue`, (route) => {
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1)
+      return route.fulfill({ status: 503, json: { code: 'unavailable' } });
+    if (writes.length === 2)
+      return route.fulfill({ status: 409, json: { code: 'aborted' } });
+    return route.fulfill({
+      json: {
+        deviceId: 'desk',
+        revision: 'updated',
+        state: 'idle',
+        items: original,
+      },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Speakers', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Speakers' });
+  await dialog.getByRole('radio', { name: 'Desk' }).check();
+  const region = dialog.getByRole('region', { name: 'Desk speaker queue' });
+  await region.getByRole('button', { name: 'Move First copy down' }).click();
+  await expect(region.getByText(/Could not confirm the change/)).toBeVisible();
+  await expect(
+    region.getByRole('button', {
+      name: 'Remove First copy from speaker queue',
+    }),
+  ).toBeDisabled();
+  await region.getByRole('button', { name: 'Retry change' }).click();
+  await expect(region.getByText(/Review the latest queue/)).toBeVisible();
+  await expect(region.getByText('Guest track', { exact: true })).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[0]).toEqual({
+    deviceId: 'desk',
+    expectedRevision: 'base',
+    requestId: expect.any(String),
+    action: 'move',
+    itemId: 'a',
+  });
+  expect(writes[1]).toEqual(writes[0]);
+  expect(reads).toEqual(['desk', 'desk']);
+  await region
+    .getByRole('button', { name: 'Remove Guest track from speaker queue' })
+    .click();
+  await expect(region.getByText('Guest track', { exact: true })).toHaveCount(0);
+  expect(writes[2]).toEqual({
+    deviceId: 'desk',
+    expectedRevision: 'new',
+    requestId: expect.any(String),
+    action: 'remove',
+    itemId: 'guest',
+  });
+  expect(writes[2].requestId).not.toBe(writes[0].requestId);
+  await dialog.getByRole('radio', { name: 'Bedroom' }).check();
+  await expect(
+    dialog
+      .getByRole('region', { name: 'Bedroom speaker queue' })
+      .getByText('No upcoming tracks.'),
+  ).toBeVisible();
+  await expect(region).toHaveCount(0);
+  expect(reads).toEqual(['desk', 'desk', 'bed']);
+});
+
+test('controls remote transport and asks before clearing upcoming tracks', async ({
+  page,
+}) => {
+  await signedIn(page, true);
+  await mockSpeakerList(page);
+  const queue = {
+    deviceId: 'desk',
+    revision: '1',
+    state: 'playing',
+    repeatMode: 'off',
+    items: [
+      speakerItem('current', 'Remote Song'),
+      speakerItem('later', 'Later'),
+    ],
+    currentItemId: 'current',
+    positionMs: '60000',
+  };
+  const writes: Record<string, unknown>[] = [];
+  await page.route(`${devicePlayback}/GetDeviceQueue`, (route) =>
+    route.fulfill({ json: queue }),
+  );
+  await page.route(`${devicePlayback}/UpdateDeviceQueue`, (route) => {
+    const request = route.request().postDataJSON();
+    writes.push(request);
+    queue.revision = `${writes.length + 1}`;
+    if (request.action === 'pause') queue.state = 'paused';
+    if (request.action === 'resume') queue.state = 'playing';
+    if (request.action === 'set_repeat') queue.repeatMode = request.repeatMode;
+    if (request.action === 'seek') queue.positionMs = request.positionMs;
+    if (request.action === 'clear') queue.items = queue.items.slice(0, 1);
+    return route.fulfill({ json: queue });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Speakers', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Speakers' });
+  await dialog.getByRole('radio', { name: 'Desk' }).check();
+  await expect(
+    dialog.getByText('Playing · Remote Song · 1:00', { exact: true }),
+  ).toBeVisible();
+  await dialog.getByRole('button', { name: 'Pause speaker' }).click();
+  await dialog.getByRole('button', { name: 'Resume speaker' }).click();
+  const repeat = dialog.getByRole('combobox', { name: 'Repeat', exact: true });
+  await repeat.selectOption('all');
+  await expect(repeat).toHaveValue('all');
+  await dialog.getByLabel('Seek to (seconds)').fill('42');
+  await dialog.getByRole('button', { name: 'Seek on speaker' }).click();
+  await expect(
+    dialog.getByText('Playing · Remote Song · 0:42', { exact: true }),
+  ).toBeVisible();
+  await dialog.getByRole('button', { name: 'Clear upcoming' }).click();
+  expect(writes).toHaveLength(4);
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(dialog.getByText('Later', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Clear upcoming' }).click();
+  await dialog.getByRole('button', { name: 'Clear tracks' }).click();
+  await expect(
+    dialog.getByText('No upcoming tracks.', { exact: true }),
+  ).toBeVisible();
+  expect(
+    writes.map(({ requestId, ...request }) => {
+      expect(requestId).toEqual(expect.any(String));
+      return request;
+    }),
+  ).toEqual([
+    { deviceId: 'desk', expectedRevision: '1', action: 'pause' },
+    { deviceId: 'desk', expectedRevision: '2', action: 'resume' },
+    {
+      deviceId: 'desk',
+      expectedRevision: '3',
+      action: 'set_repeat',
+      repeatMode: 'all',
+    },
+    {
+      deviceId: 'desk',
+      expectedRevision: '4',
+      action: 'seek',
+      positionMs: '42000',
+    },
+    { deviceId: 'desk', expectedRevision: '5', action: 'clear' },
   ]);
 });

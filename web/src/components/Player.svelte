@@ -26,6 +26,7 @@
   let audio: HTMLAudioElement;
   let showQueue = $state(false);
   let showLyrics = $state(false);
+  let showSpeakers = $state(false);
   let speakerTrack = $state<Track>();
   let volume = $state(0.8);
   onMount(() => {
@@ -114,10 +115,10 @@
   </aside>
 {/if}
 {#if showLyrics}<Lyrics {player} close={() => (showLyrics = false)} />{/if}
-{#if speakerTrack}<SpeakerPicker
-    trackId={speakerTrack.id}
-    title={speakerTrack.title}
-    close={() => (speakerTrack = undefined)}
+{#if showSpeakers}<SpeakerPicker
+    trackId={speakerTrack?.id}
+    title={speakerTrack?.title}
+    close={() => (showSpeakers = false)}
   />{/if}
 <footer class="player">
   <div class="now-playing">
@@ -181,12 +182,13 @@
   <div class="player-tools">
     <button
       class="icon-button"
-      aria-label="Play on speaker"
+      aria-label="Speakers"
       aria-haspopup="dialog"
-      title="Play on speaker"
-      disabled={!player.track}
-      onclick={() => (speakerTrack = player.track)}
-      ><Speaker size={18} /></button
+      title="Speakers"
+      onclick={() => {
+        speakerTrack = player.track;
+        showSpeakers = true;
+      }}><Speaker size={18} /></button
     >
     <button
       class="icon-button"

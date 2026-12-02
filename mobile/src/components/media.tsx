@@ -38,6 +38,7 @@ import {
 } from 'lucide-react-native';
 import type { Album, Artist, Playlist, Track } from '../gen/wavelength/v1/library_pb';
 import { clock } from '../core/queue';
+import type { QueueTrackAction } from '../core/speaker-queue';
 import { useAPI, useSession } from '../lib/session';
 import { usePlayer } from '../lib/player';
 import { usePlaylists } from '../lib/queries';
@@ -55,7 +56,7 @@ export const useMediaMenu = () => useContext(MenuContext);
 
 export function MediaMenuProvider({ children }: { children: React.ReactNode }) {
   const [track, setTrack] = useState<Track | null>(null),
-    [page, setPage] = useState<'actions' | 'playlist' | 'speakers'>('actions');
+    [page, setPage] = useState<'actions' | 'playlist' | 'play' | QueueTrackAction>('actions');
   const [sendingToSpeaker, setSendingToSpeaker] = useState(false);
   const [shared, setShared] = useState<{ url: string; name: string } | null>(null);
   const [sheetProgress] = useState(() => new Animated.Value(0));
@@ -115,7 +116,16 @@ export function MediaMenuProvider({ children }: { children: React.ReactNode }) {
   const actions: { title: string; icon: LucideIcon; run(): unknown }[] = track
     ? [
         ...(!preview
-          ? [{ title: 'Play on speaker', icon: Speaker, run: () => setPage('speakers') }]
+          ? [
+              { title: 'Play on speaker', icon: Speaker, run: () => setPage('play') },
+              { title: 'Play next on speaker', icon: Speaker, run: () => setPage('insert_next') },
+              { title: 'Add to speaker queue', icon: Speaker, run: () => setPage('append') },
+              {
+                title: 'Replace pending speaker queue',
+                icon: Speaker,
+                run: () => setPage('replace'),
+              },
+            ]
           : []),
         ...(device.enabled
           ? [
@@ -299,9 +309,10 @@ export function MediaMenuProvider({ children }: { children: React.ReactNode }) {
                 onPress={() => void close()}
               />
             </View>
-            {page === 'speakers' && track ? (
+            {page !== 'actions' && page !== 'playlist' && track ? (
               <SpeakerPicker
-                trackId={track.id}
+                key={`${track.id}:${page}`}
+                intent={{ action: page, trackId: track.id }}
                 onSending={setSendingToSpeaker}
                 onDone={() => void close()}
               />

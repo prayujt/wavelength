@@ -55,6 +55,53 @@ func (s *devicePlaybackService) PlayOnDevice(ctx context.Context, r *connect.Req
 	return connect.NewResponse(&pb.PlayOnDeviceResponse{Status: result.Status, SessionId: result.SessionID}), nil
 }
 
+func (s *devicePlaybackService) GetDeviceQueue(ctx context.Context, r *connect.Request[pb.GetDeviceQueueRequest]) (*connect.Response[pb.DeviceQueue], error) {
+	owner, err := auth.PersonalID(ctx, false)
+	if err != nil {
+		return nil, failure(err)
+	}
+	if s.devices == nil {
+		return nil, devicePlaybackError(deviceplayback.ErrDisabled)
+	}
+	q, err := s.devices.GetQueue(ctx, owner, r.Msg.GetDeviceId())
+	if err != nil {
+		return nil, devicePlaybackError(err)
+	}
+	return connect.NewResponse(deviceQueueMessage(q)), nil
+}
+
+func (s *devicePlaybackService) UpdateDeviceQueue(ctx context.Context, r *connect.Request[pb.UpdateDeviceQueueRequest]) (*connect.Response[pb.DeviceQueue], error) {
+	owner, err := auth.PersonalID(ctx, true)
+	if err != nil {
+		return nil, failure(err)
+	}
+	// A queued track may issue a stream grant later, without this request still connected.
+	if err := auth.RequireScope(ctx, auth.ScopeStream); err != nil {
+		return nil, failure(err)
+	}
+	if s.devices == nil {
+		return nil, devicePlaybackError(deviceplayback.ErrDisabled)
+	}
+	m := r.Msg
+	c := deviceplayback.QueueCommand{Action: m.GetAction(), ItemID: m.GetItemId(), BeforeItemID: m.GetBeforeItemId(), RepeatMode: m.GetRepeatMode(), PositionMS: m.GetPositionMs()}
+	for _, t := range m.GetTracks() {
+		c.Tracks = append(c.Tracks, deviceplayback.QueueTrack{TrackID: t.GetTrackId(), Copies: t.GetCopies()})
+	}
+	q, err := s.devices.UpdateQueue(ctx, owner, m.GetDeviceId(), m.GetExpectedRevision(), m.GetRequestId(), c)
+	if err != nil {
+		return nil, devicePlaybackError(err)
+	}
+	return connect.NewResponse(deviceQueueMessage(q)), nil
+}
+
+func deviceQueueMessage(q deviceplayback.QueueSnapshot) *pb.DeviceQueue {
+	out := &pb.DeviceQueue{DeviceId: q.DeviceID, Revision: q.Revision, State: q.State, RepeatMode: q.RepeatMode, CurrentItemId: q.CurrentItemID, PositionMs: q.PositionMS, StatusReason: q.StatusReason}
+	for _, item := range q.Items {
+		out.Items = append(out.Items, &pb.DeviceQueueItem{Id: item.ID, TrackId: item.TrackID, Title: item.Title, Artist: item.Artist})
+	}
+	return out
+}
+
 func devicePlaybackError(err error) error {
 	switch {
 	case errors.Is(err, deviceplayback.ErrDisabled):
@@ -65,6 +112,10 @@ func devicePlaybackError(err error) error {
 		return connect.NewError(connect.CodeInvalidArgument, deviceplayback.ErrInvalid)
 	case errors.Is(err, deviceplayback.ErrNotFound):
 		return connect.NewError(connect.CodeNotFound, deviceplayback.ErrNotFound)
+	case errors.Is(err, deviceplayback.ErrConflict):
+		return connect.NewError(connect.CodeAborted, deviceplayback.ErrConflict)
+	case errors.Is(err, deviceplayback.ErrUnsupported):
+		return connect.NewError(connect.CodeFailedPrecondition, deviceplayback.ErrUnsupported)
 	case errors.Is(err, deviceplayback.ErrBusy):
 		return connect.NewError(connect.CodeFailedPrecondition, deviceplayback.ErrBusy)
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):

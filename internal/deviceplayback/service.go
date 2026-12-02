@@ -6,13 +6,14 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"math"
+
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/prayujt/wavelength/internal/listening"
 	"github.com/prayujt/wavelength/internal/sharing"
+	"github.com/prayujt/wavelength/internal/state"
 )
 
 var (
@@ -60,6 +61,10 @@ type Service struct {
 	mu                               sync.Mutex
 	requests                         map[requestKey]*playRequest
 	active                           map[string]*playRequest
+	queues                           map[string]*queueDevice
+	queueStore                       state.Store
+	queueTrack                       QueueTrackLookup
+	queueActive                      map[string]bool // shared arbitration with one-shot Play
 	closed                           bool
 	wg                               sync.WaitGroup
 }
@@ -80,9 +85,13 @@ func New(ctx context.Context, cfg Config, links *sharing.Service, history *liste
 
 func newService(ctx context.Context, provider player, links linkService, history listeningService, devices []target, owners map[string]struct{}) *Service {
 	ctx, cancel := context.WithCancel(ctx)
+	queues := make(map[string]*queueDevice, len(devices))
+	for _, device := range devices {
+		queues[device.ID] = &queueDevice{target: device}
+	}
 	return &Service{ctx: ctx, cancel: cancel, provider: provider, links: links, history: history, devices: devices, owners: owners,
 		confirmInterval: 500 * time.Millisecond, observeInterval: 3 * time.Second, confirmAttempts: 10, missedLimit: 4,
-		requests: make(map[requestKey]*playRequest), active: make(map[string]*playRequest)}
+		requests: make(map[requestKey]*playRequest), active: make(map[string]*playRequest), queues: queues, queueActive: make(map[string]bool)}
 }
 
 // Close stops observers without stopping physical speakers or revoking audio they may still need.
@@ -138,7 +147,7 @@ func (s *Service) Play(ctx context.Context, owner, trackID, deviceID, id string)
 		}
 		return await(ctx, r)
 	}
-	if s.active[deviceID] != nil {
+	if s.active[deviceID] != nil || s.queueActive[deviceID] {
 		s.mu.Unlock()
 		return Result{}, ErrBusy
 	}
@@ -202,7 +211,7 @@ func (s *Service) run(r *playRequest) {
 			break
 		}
 		sample, err := s.provider.state(s.ctx, r.target.entity)
-		if err == nil && sample.State == "playing" && sample.hasContent(link.URL) {
+		if err == nil && !sample.Grouped && sample.State == "playing" && sample.hasContent(link.URL) {
 			first = sample
 			break
 		}
@@ -213,19 +222,24 @@ func (s *Service) run(r *playRequest) {
 	}
 	// Namespace remote-play keys so they cannot collide with app-generated listen IDs.
 	id := fmt.Sprintf("ha-%x", sha256.Sum256([]byte(r.key.owner+"\x00"+r.key.id)))
-	session, err := s.history.Start(s.ctx, r.key.owner, r.track, "direct", id, listening.StartOptions{CountPlay: true})
-	if err != nil {
-		reply(Result{Status: "playing"}, nil)
-		return
-	}
-	reply(Result{Status: "playing", SessionID: session.ID}, nil)
-	s.observe(r, link, session.ID, first)
+	run := &queueRun{owner: r.key.owner, directTrack: r.track, link: link, progress: newPlaybackProgress(first, time.Now())}
+	s.startQueueHistory(run, r.track, id)
+	d := s.queues[r.target.ID]
+	d.mu.Lock()
+	d.run = run
+	d.mu.Unlock()
+	reply(Result{Status: "playing", SessionID: run.session}, nil)
+	s.watchQueue(d, run)
 }
 
 func (s *Service) revoke(r *playRequest, id string) {
+	s.revokeGrant(r.key.owner, id)
+}
+
+func (s *Service) revokeGrant(owner, id string) {
 	ctx, cancel := context.WithTimeout(s.ctx, 3*time.Second)
 	defer cancel()
-	_ = s.links.Revoke(ctx, r.key.owner, id)
+	_ = s.links.Revoke(ctx, owner, id)
 }
 
 func wait(ctx context.Context, d time.Duration) bool {
@@ -236,84 +250,5 @@ func wait(ctx context.Context, d time.Duration) bool {
 		return false
 	case <-timer.C:
 		return true
-	}
-}
-
-func millis(seconds *float64) (int64, bool) {
-	if seconds == nil || math.IsNaN(*seconds) || math.IsInf(*seconds, 0) || *seconds < 0 || *seconds > float64(grantLifetime/time.Second)*10 {
-		return 0, false
-	}
-	return int64(*seconds * 1000), true
-}
-
-// Only credit elapsed sound when two adjacent samples of the same URI show
-// plausible progress. Stale anchors, seeks, pauses and outages are not time listened.
-func (s *Service) observe(r *playRequest, link sharing.Link, id string, last observation) {
-	ctx, cancel := context.WithTimeout(s.ctx, grantLifetime)
-	defer cancel()
-	lastAt := time.Now()
-	pos, _ := millis(last.Position)
-	var listened int64
-	missed := 0
-	report := func(playing bool) {
-		_, _ = s.history.Report(ctx, r.key.owner, id, listening.Progress{PositionMS: pos, ListenedMS: listened, Playing: playing})
-	}
-	for wait(ctx, s.observeInterval) {
-		next, err := s.provider.state(ctx, r.target.entity)
-		now := time.Now()
-		if err != nil || next.State == "unknown" || next.State == "unavailable" {
-			missed++
-			if missed >= s.missedLimit {
-				if s.ctx.Err() == nil {
-					report(false)
-				}
-				return
-			}
-			continue
-		}
-		matching := next.hasContent(link.URL)
-		idle := next.State == "idle" || next.State == "off" || next.State == "standby"
-		// HA reports no URI on some transitions. Do not assign an outcome to a lost/ambiguous source.
-		if !matching || idle {
-			if idle {
-				if matching {
-					if p, ok := millis(next.Position); ok {
-						pos = p
-					}
-				}
-				duration, ok := millis(last.Duration)
-				outcome := "stopped"
-				// Completion is only credited with a reported near-end position and an idle transition.
-				if ok && duration > 0 && pos >= duration-1000 && last.State == "playing" {
-					outcome = "completed"
-				}
-				_, _ = s.history.Finish(ctx, r.key.owner, id, outcome, listening.Progress{PositionMS: pos, ListenedMS: listened})
-				s.revoke(r, link.Grant.ID)
-			} else if next.ContentID != "" {
-				// A different source ended observation, but it may not have been a deliberate skip.
-				report(false)
-				s.revoke(r, link.Grant.ID)
-			} else {
-				missed++
-				if missed < s.missedLimit {
-					continue
-				}
-				report(false)
-			}
-			return
-		}
-		if p, ok := millis(next.Position); ok {
-			previous, known := millis(last.Position)
-			elapsed := now.Sub(lastAt).Milliseconds()
-			delta := p - previous
-			newer := last.PositionAt.IsZero() || next.PositionAt.IsZero() || next.PositionAt.After(last.PositionAt)
-			if missed == 0 && newer && known && last.State == "playing" && next.State == "playing" && delta > 0 && delta <= elapsed+1000 {
-				listened += min(delta, elapsed)
-			}
-			pos = p
-		}
-		missed = 0
-		report(next.State == "playing")
-		last, lastAt = next, now
 	}
 }

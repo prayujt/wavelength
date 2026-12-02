@@ -264,6 +264,136 @@ test('installed app plays on an explicitly selected speaker', async ({ page, con
   ]);
 });
 
+const speaker = { id: 'bed', name: 'Bedroom', locationId: 'home', locationName: 'Home' };
+
+test('installed app adds copies, refreshes on conflict, and retries the exact queue edit', async ({
+  page,
+  context,
+}) => {
+  await standalone(context);
+  await service(context);
+  const updates: Record<string, unknown>[] = [];
+  const reads: Record<string, unknown>[] = [];
+  let revision = 'r1';
+  await context.route('**/wavelength.v1.DevicePlaybackService/ListPlaybackDevices', (route) =>
+    route.fulfill({ json: { devices: [speaker] } }),
+  );
+  await context.route('**/wavelength.v1.DevicePlaybackService/GetDeviceQueue', (route) => {
+    reads.push(route.request().postDataJSON());
+    return route.fulfill({ json: { deviceId: 'bed', revision, state: 'idle' } });
+  });
+  await context.route('**/wavelength.v1.DevicePlaybackService/UpdateDeviceQueue', (route) => {
+    const command = route.request().postDataJSON();
+    updates.push(command);
+    if (updates.length === 1) {
+      revision = 'r2';
+      return route.fulfill({ status: 409, json: { code: 'aborted' } });
+    }
+    if (updates.length === 2) return route.fulfill({ status: 503, json: { code: 'unavailable' } });
+    return route.fulfill({
+      json: {
+        deviceId: 'bed',
+        revision: 'r3',
+        state: 'idle',
+        items: ['one', 'two'].map((id) => ({
+          id,
+          trackId: command.tracks[0].trackId,
+          title: 'Weightless',
+        })),
+      },
+    });
+  });
+
+  await connect(page);
+  await page.getByRole('tab', { name: 'Library', exact: true }).click();
+  await page.getByRole('button', { name: 'More options for Weightless', exact: true }).click();
+  const append = page.getByRole('button', { name: 'Add to speaker queue', exact: true });
+  await append.click();
+  expect(reads).toHaveLength(0);
+  await page.getByRole('radio', { name: 'Bedroom', exact: true }).click();
+  expect(updates).toHaveLength(0);
+  await page.getByRole('button', { name: 'View selected speaker queue' }).click();
+  await page.getByRole('button', { name: 'More copies' }).click();
+  await expect(page.getByText('Copies: 2')).toBeVisible();
+  await append.click();
+  await expect(page.getByText(/queue changed/)).toBeVisible();
+  await expect(append).toBeEnabled();
+  expect(reads).toEqual([{ deviceId: 'bed' }, { deviceId: 'bed' }]);
+  expect(updates).toEqual([
+    {
+      deviceId: 'bed',
+      expectedRevision: 'r1',
+      requestId: expect.any(String),
+      action: 'append',
+      tracks: [{ trackId: expect.any(String), copies: 2 }],
+    },
+  ]);
+  await append.click();
+  await expect(page.getByText(/could not be confirmed/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'More copies' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Retry same request' }).click();
+  await expect(page.getByText('2 copies added to the queue on Bedroom.')).toBeVisible();
+  expect(updates[1]).toMatchObject({
+    action: 'append',
+    expectedRevision: 'r2',
+    tracks: updates[0].tracks,
+  });
+  expect(updates[1].requestId).not.toBe(updates[0].requestId);
+  expect(updates[2]).toEqual(updates[1]);
+  await expect(page.getByText('1. Weightless', { exact: true })).toBeVisible();
+  await expect(page.getByText('2. Weightless', { exact: true })).toBeVisible();
+});
+
+test('installed app manages duplicate entries by item ID and never sends or replays an offline edit', async ({
+  page,
+  context,
+}) => {
+  await standalone(context);
+  await service(context);
+  const updates: Record<string, unknown>[] = [];
+  const items = ['one', 'two', 'three'].map((id) => ({ id, trackId: 'same', title: 'Same song' }));
+  let snapshot = { deviceId: 'bed', revision: 'r1', state: 'idle', items };
+  await context.route('**/wavelength.v1.DevicePlaybackService/ListPlaybackDevices', (route) =>
+    route.fulfill({ json: { devices: [speaker] } }),
+  );
+  await context.route('**/wavelength.v1.DevicePlaybackService/GetDeviceQueue', (route) =>
+    route.fulfill({ json: snapshot }),
+  );
+  await context.route('**/wavelength.v1.DevicePlaybackService/UpdateDeviceQueue', (route) => {
+    updates.push(route.request().postDataJSON());
+    snapshot = { ...snapshot, revision: 'r2', items: [items[0], items[2], items[1]] };
+    return route.fulfill({ json: snapshot });
+  });
+
+  await connect(page);
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  await page.getByRole('button', { name: 'Speaker queues', exact: true }).click();
+  await page.getByRole('radio', { name: 'Bedroom', exact: true }).click();
+  await page.getByRole('button', { name: 'View selected speaker queue' }).click();
+  await page.getByRole('button', { name: 'Move speaker song 2 down' }).click();
+  await expect.poll(() => updates.length).toBe(1);
+  expect(updates[0]).toEqual({
+    deviceId: 'bed',
+    expectedRevision: 'r1',
+    requestId: expect.any(String),
+    action: 'move',
+    itemId: 'two',
+  });
+  await page.getByRole('button', { name: 'Clear speaker queue' }).click();
+  await expect(page.getByText('Clear the speaker queue?')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect(updates).toHaveLength(1);
+
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Remove speaker song 3' }).click();
+  await expect(page.getByRole('button', { name: 'Retry same request' })).toBeVisible();
+  expect(updates).toHaveLength(1);
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'Reload to check queue' }).click();
+  await expect(page.getByRole('button', { name: 'Remove speaker song 3' })).toBeEnabled();
+  expect(updates).toHaveLength(1);
+});
+
 async function downloadSong(page: Page) {
   await page.getByRole('tab', { name: 'Library', exact: true }).click();
   await page.getByRole('button', { name: 'More options for Weightless', exact: true }).click();

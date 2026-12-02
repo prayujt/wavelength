@@ -67,6 +67,16 @@ shared songs, artwork, and saved lyrics, with timed highlighting and click-to-se
 Direct audio URLs remain available through RPC/MCP, with a three-hour default.
 See [sharing](../docs/sharing.md) for permissions and lifetimes.
 
+## Speaker queues
+
+Open **Speakers** in the player to inspect and control a selected speaker, even
+when the browser player is empty. From a library song’s **Play on speaker** menu,
+choose a destination before starting the song or adding one or more copies. Queue
+edits do not start playback; use **Start speaker queue** when ready. **Refresh
+queue** reads the latest speaker status. Neither action changes the browser’s
+playback or queue. Speaker queues require a server that supports the queue API;
+the single-track action is still available on older servers.
+
 ## Development
 
 Use Node 22.12+ or Node 24, and configure the backend's existing OIDC environment
@@ -138,6 +148,7 @@ live in `src/views/` and `src/components/`.
 npm --prefix web run check
 npm --prefix web run format:check
 npm --prefix web run build
+npm --prefix web run test:unit
 npm --prefix web exec -- playwright install --with-deps --only-shell chromium
 npm --prefix web test
 WAVELENGTH_WEB_TESTS=1 go test -race -timeout 90s ./internal/auth -run '^TestWebBrowser$'

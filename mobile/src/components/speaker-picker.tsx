@@ -3,21 +3,34 @@ import { Pressable, ScrollView, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { PlaybackDevice } from '../gen/wavelength/v1/deviceplayback_pb';
+import type { SpeakerIntent } from '../core/speaker-queue';
 import { useAPI } from '../lib/session';
+import { SpeakerQueue } from './speaker-queue';
 import { Button, Txt } from './ui';
 
+const titles = {
+  play: 'Play on speaker',
+  append: 'Add to speaker queue',
+  insert_next: 'Play next on speaker',
+  replace: 'Replace pending speaker queue',
+  manage: 'Choose a speaker',
+};
+
 export function SpeakerPicker({
-  trackId,
+  intent,
+  bottom,
   onSending,
   onDone,
 }: {
-  trackId: string;
+  intent: SpeakerIntent;
+  bottom?: number;
   onSending: (value: boolean) => void;
   onDone: () => void;
 }) {
   const api = useAPI();
   const [devices, setDevices] = useState<PlaybackDevice[]>([]);
   const [selected, setSelected] = useState<PlaybackDevice>();
+  const [confirmed, setConfirmed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [loadError, setLoadError] = useState('');
@@ -57,7 +70,7 @@ export function SpeakerPicker({
   }
 
   async function play() {
-    if (!selected || pending.current || outcome) return;
+    if (intent.action !== 'play' || !selected || pending.current || outcome) return;
     pending.current = true;
     setSending(true);
     onSending(true);
@@ -65,7 +78,7 @@ export function SpeakerPicker({
     try {
       request.current ||= Crypto.randomUUID();
       const response = await api.devicePlayback.playOnDevice(
-        { trackId, deviceId: selected.id, requestId: request.current },
+        { trackId: intent.trackId, deviceId: selected.id, requestId: request.current },
         { timeoutMs: 30000 },
       );
       setOutcome(
@@ -89,13 +102,35 @@ export function SpeakerPicker({
     }
   }
 
+  if (confirmed && selected && intent.action !== 'play') {
+    return (
+      <SpeakerQueue
+        key={selected.id}
+        device={selected}
+        track={
+          intent.action === 'manage'
+            ? undefined
+            : { action: intent.action, trackId: intent.trackId }
+        }
+        bottom={bottom}
+        onSending={onSending}
+        onDone={onDone}
+        onChangeSpeaker={() => setConfirmed(false)}
+      />
+    );
+  }
+
   return (
-    <View style={{ padding: 16, gap: 12, flexShrink: 1 }}>
-      <Txt size={20} weight="display">
-        Play on speaker
+    <ScrollView
+      style={{ flexShrink: 1 }}
+      contentContainerStyle={{ padding: 16, paddingBottom: bottom ?? 16, gap: 12 }}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Txt accessibilityRole="header" size={20} weight="display">
+        {titles[intent.action]}
       </Txt>
       <Txt muted>Your device’s playback and queue won’t change.</Txt>
-      <View accessibilityLiveRegion="polite">
+      <View aria-live="polite" accessibilityLiveRegion="polite">
         <Txt>
           {loading
             ? 'Loading speakers…'
@@ -110,7 +145,7 @@ export function SpeakerPicker({
         </Txt>
       </View>
       {!outcome && (
-        <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
+        <View accessibilityRole="radiogroup">
           {Array.from(locations, ([id, group]) => (
             <View key={id} style={{ gap: 4, paddingBottom: 12 }}>
               <Txt muted weight="display">
@@ -138,7 +173,7 @@ export function SpeakerPicker({
               ))}
             </View>
           ))}
-        </ScrollView>
+        </View>
       )}
       {outcome ? (
         <Button title="Done" onPress={onDone} />
@@ -153,11 +188,19 @@ export function SpeakerPicker({
         />
       ) : devices.length > 0 ? (
         <Button
-          title={sending ? 'Sending…' : playError ? 'Retry playback' : 'Play on selected speaker'}
+          title={
+            intent.action !== 'play'
+              ? 'View selected speaker queue'
+              : sending
+                ? 'Sending…'
+                : playError
+                  ? 'Retry playback'
+                  : 'Play on selected speaker'
+          }
           disabled={!selected || sending}
-          onPress={() => void play()}
+          onPress={() => (intent.action === 'play' ? play() : setConfirmed(true))}
         />
       ) : null}
-    </View>
+    </ScrollView>
   );
 }

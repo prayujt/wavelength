@@ -3,8 +3,9 @@
 Play a library track on a configured speaker from a track menu in Wavelength's web,
 mobile or installed PWA, or via MCP. Choose a location and a speaker explicitly.
 This does not transfer or change the local player or its queue. Home Assistant
-still owns volume, groups, and transport controls. Wavelength does not scan for
-speakers or run a separate Sonos controller.
+controls the hardware and still owns volume and groups. Wavelength manages its
+own queues and sends their transport commands through Home Assistant; it does
+not scan for speakers or run a separate Sonos controller.
 
 ## Server setup
 
@@ -75,6 +76,53 @@ incomplete. Monitoring ends on source change, loss of HA state, server restart,
 or grant expiry. Uncertain outcomes remain unfinished; a confirmed natural
 completion needs a near-end position and an idle transition. No reattachment or
 automatic resumption is attempted after a restart.
+
+## Speaker queues
+
+The speaker queue is independent of both the app's local queue and Sonos's own queue.
+It is scoped to the authenticated listener and selected device. Use `GetDeviceQueue`
+(`get_device_queue` in MCP) for a snapshot, then `UpdateDeviceQueue` (MCP
+`update_device_queue`) with its `revision`, an explicit `device_id`, a new
+`request_id`, and an action. Copy the revision verbatim. On a conflict, reread
+before proposing a new edit; if the result of a send is uncertain, retry only the
+same command and request ID. Reading requires `wavelength:read`; mutations also
+require `wavelength:write` and `wavelength:stream` because future starts run on
+behalf of the listener.
+
+Use `append` for the end, `insert_next` for immediately after the current track,
+or `replace` to replace the pending entries. Pass `tracks` as a list of
+`{track_id, copies}` objects; zero or omitted `copies` means one, and each copy
+gets a distinct item ID. For example, adding three after a playing track takes
+one edit with `copies: 3`, not a repeat toggle or three separate play commands.
+Use `move` with `item_id` and optional `before_item_id` (omitted means the end),
+`remove` with `item_id`, or `clear` for all pending entries. Queue edits don't
+start an idle speaker or interrupt an active track. Use `start` explicitly when
+ready. `append` and `insert_next` can also pick up immediately after a confirmed
+`PlayOnDevice` track on that device, without interrupting it, when the same
+listener owns the playback and the queue has no current item. A queue supports
+up to 200 pending entries and up to 50 copies per track in one list entry.
+
+The action vocabulary also includes `pause`, `resume`, `skip`, `stop`, `seek`
+(with `position_ms`), and `set_repeat` (with `repeat_mode`). An adapter can
+reject unsupported controls. `stop` retains pending entries; `clear` applies
+to pending entries only. Avoid attempting transport commands if ownership is
+uncertain. When Home Assistant loses the source or a device becomes grouped,
+Wavelength holds the queue instead of trying to take over. An unknown or held
+state is not permission to resend with a new request ID. Use finite copies unless
+an explicit ongoing repeat is wanted. `skip` consumes the current entry without
+applying repeat and advances; `stop` consumes the current entry without starting
+the next one.
+
+The server coordinates playback after the client disconnects. Queue contents,
+revisions and recent command receipts persist in SQLite; a retry within one hour
+returns the current snapshot without applying the same edit again. The observer
+runs in the single Wavelength server process. A restart keeps the entries but
+does not reclaim the speaker or resume the queue automatically. A natural
+handoff needs a confirmed idle transition consistent with the end of the current
+stream; inconsistent or missing playback evidence holds the queue. For speakers
+that expose a start position and duration but do not update position continuously,
+a consistent idle transition can advance the queue without crediting estimated
+listening time. Each observed start gets a separate session for the queue owner.
 
 ## Breaking MCP changes
 
