@@ -11,6 +11,7 @@ for (const name of [
   'sharing',
   'playfeed',
   'listening',
+  'deviceplayback',
 ]) {
   const path = `src/gen/wavelength/v1/${name}_pb.ts`;
   // Keep generated files consistent with the repository's whitespace checks.

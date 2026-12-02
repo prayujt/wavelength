@@ -12,6 +12,7 @@ import { PlayFeedService } from '../gen/wavelength/v1/playfeed_pb';
 import { ListeningService } from '../gen/wavelength/v1/listening_pb';
 import { DiscoveryService, IngestionService } from '../gen/wavelength/v1/ingestion_pb';
 import { SharingService } from '../gen/wavelength/v1/sharing_pb';
+import { DevicePlaybackService } from '../gen/wavelength/v1/deviceplayback_pb';
 import type { API } from './api';
 import { downloads, type Download } from './device-library';
 import {
@@ -222,6 +223,11 @@ export function deviceAPI(raw: API, account: LocalAccount): API {
             return create(method.output);
           }
 
+          // Speaker commands and discovery are always live, never cached or queued.
+          if (name === 'devicePlayback') {
+            if (!online()) throw emptyOffline;
+            return (Reflect.get(target, property) as Callable)(request, options);
+          }
           if (name === 'playfeed') {
             if (!online()) throw emptyOffline;
             await syncHistory(account, raw);
@@ -268,5 +274,6 @@ export function deviceAPI(raw: API, account: LocalAccount): API {
     discovery: wrap(DiscoveryService, 'discovery', raw.discovery),
     ingestion: wrap(IngestionService, 'ingestion', raw.ingestion),
     sharing: wrap(SharingService, 'sharing', raw.sharing),
+    devicePlayback: wrap(DevicePlaybackService, 'devicePlayback', raw.devicePlayback),
   };
 }

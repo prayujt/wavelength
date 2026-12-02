@@ -9,6 +9,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/prayujt/wavelength/internal/auth"
+	"github.com/prayujt/wavelength/internal/deviceplayback"
 	"github.com/prayujt/wavelength/internal/discovery"
 	"github.com/prayujt/wavelength/internal/ingest"
 	"github.com/prayujt/wavelength/internal/library"
@@ -21,6 +22,7 @@ import (
 type Features struct {
 	Listening *listening.Service
 	Links     *sharing.Service
+	Devices   *deviceplayback.Service
 	Discovery *discovery.Service
 	Ingest    *ingest.Service
 }
@@ -47,7 +49,7 @@ type albumsInput struct {
 
 func Handler(lib *library.Library, data *userdata.Service, manager *auth.Manager, features ...Features) http.Handler {
 	s := mcp.NewServer(&mcp.Implementation{Name: "wavelength", Version: "1.0.0"}, &mcp.ServerOptions{
-		Instructions: "Manage the authenticated listener's music library and personal collections. Library tools search local tracks. When available, search_music discovers external metadata and import_music starts a durable download job; poll get_import for results. get_playback_info returns private URLs requiring authentication. create_playback_link creates temporary bearer audio URLs for external players; create_share explicitly creates a public player link. Treat both new URLs as secrets.",
+		Instructions: "Manage the authenticated listener's music library and personal collections. Library tools search local tracks. When available, search_music discovers external metadata and import_music starts a durable download job; poll get_import for results. get_playback_info returns private URLs requiring authentication. create_share explicitly creates a public player link; treat it as a secret. When available, list_playback_devices and play_on_device support explicitly requested physical playback.",
 	})
 	add(s, "get_current_user", "Show the signed-in Wavelength listener.", false, false, func(ctx context.Context, _ empty) (object, error) {
 		u, ok := auth.UserFromContext(ctx)
@@ -165,6 +167,9 @@ func Handler(lib *library.Library, data *userdata.Service, manager *auth.Manager
 	if len(features) > 0 && features[0].Links != nil {
 		registerSharing(s, features[0].Links)
 	}
+	if len(features) > 0 && features[0].Devices != nil {
+		registerDevicePlayback(s, features[0].Devices)
+	}
 	if len(features) > 0 && features[0].Discovery != nil && features[0].Ingest != nil {
 		registerAcquisition(s, features[0])
 	}
@@ -225,6 +230,10 @@ func toolError(err error) *mcp.CallToolResult {
 		message = "Invalid input. Check IDs, limits, positions and timestamps."
 	case errors.Is(err, listening.ErrNotFound), errors.Is(err, sharing.ErrNotFound), errors.Is(err, state.ErrNotFound), errors.Is(err, library.ErrNotFound), errors.Is(err, ingest.ErrNotFound), errors.Is(err, discovery.ErrNotFound):
 		message = "The requested item was not found."
+	case errors.Is(err, deviceplayback.ErrDisabled), errors.Is(err, deviceplayback.ErrForbidden),
+		errors.Is(err, deviceplayback.ErrInvalid), errors.Is(err, deviceplayback.ErrBusy),
+		errors.Is(err, deviceplayback.ErrNotFound), errors.Is(err, deviceplayback.ErrUnavailable):
+		message = err.Error()
 	case errors.Is(err, context.Canceled):
 		message = "Operation cancelled."
 	}

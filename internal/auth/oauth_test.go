@@ -172,6 +172,18 @@ func mcpClient(t *testing.T, s *httptest.Server, token string) *mcp.ClientSessio
 	t.Cleanup(func() { session.Close() })
 	return session
 }
+func assertToolAbsent(t *testing.T, c *mcp.ClientSession, name string) {
+	t.Helper()
+	for available, err := range c.Tools(context.Background(), nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if available.Name == name {
+			t.Fatalf("retired tool %s still registered", name)
+		}
+	}
+}
+
 func tool(t *testing.T, c *mcp.ClientSession, name string, args map[string]any, wantError bool) map[string]any {
 	t.Helper()
 	result, err := c.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
@@ -215,7 +227,7 @@ func TestMCPAndNativeShareIdentityCollectionsAndOAuth(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(listing.Tools) != 31 {
+	if len(listing.Tools) != 27 {
 		t.Fatalf("tools count %d", len(listing.Tools))
 	}
 	for _, item := range listing.Tools {

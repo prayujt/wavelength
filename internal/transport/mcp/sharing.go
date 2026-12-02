@@ -9,10 +9,6 @@ import (
 	"github.com/prayujt/wavelength/internal/sharing"
 )
 
-type playbackLinkInput struct {
-	TrackID   string `json:"track_id" jsonschema:"Local library track ID"`
-	ExpiresIn int    `json:"expires_in_seconds,omitempty" jsonschema:"Lifetime from 60 to 86400 seconds; defaults to 10800"`
-}
 type shareInput struct {
 	NoExpiry  bool     `json:"no_expiry,omitempty" jsonschema:"Explicitly create a share with no expiry; cannot be combined with expires_at"`
 	Name      string   `json:"name,omitempty"`
@@ -34,25 +30,6 @@ func accessRecord(g sharing.Grant) object {
 	return out
 }
 func registerSharing(s *mcp.Server, links *sharing.Service) {
-	// Creating a playback credential needs stream permission, not permission to edit collections.
-	destructive, closed := false, false
-	mcp.AddTool(s, &mcp.Tool{Name: "create_playback_link", Description: "Create a temporary direct audio URL for Sonos or another player. Requires wavelength:stream. Anyone holding the URL may fetch this track until expiry; do not create a public share page. Returns URL, expiry and revocable link ID.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: false, DestructiveHint: &destructive, OpenWorldHint: &closed}}, func(ctx context.Context, _ *mcp.CallToolRequest, in playbackLinkInput) (*mcp.CallToolResult, object, error) {
-		owner, err := auth.PersonalID(ctx, false)
-		if err == nil {
-			err = auth.RequireScope(ctx, auth.ScopeStream)
-		}
-		if err != nil {
-			return toolError(err), nil, nil
-		}
-		if in.ExpiresIn < 0 || in.ExpiresIn > 86400 {
-			return toolError(sharing.ErrInvalid), nil, nil
-		}
-		link, err := links.CreatePlayback(ctx, owner, in.TrackID, time.Duration(in.ExpiresIn)*time.Second)
-		if err != nil {
-			return toolError(err), nil, nil
-		}
-		return nil, object{"link": accessRecord(link.Grant), "url": link.URL, "authentication_required": false, "supports_ranges": true}, nil
-	})
 	add(s, "create_share", "Create an explicitly public, revocable player link for selected songs. Requires wavelength:write and wavelength:stream. Anyone with the link can listen; URL is returned only on creation.", true, false, func(ctx context.Context, in shareInput) (object, error) {
 		if err := auth.RequireScope(ctx, auth.ScopeStream); err != nil {
 			return nil, err

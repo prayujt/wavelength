@@ -235,6 +235,35 @@ async function connect(page: Page) {
     )
     .toBe(true);
 }
+test('installed app plays on an explicitly selected speaker', async ({ page, context }) => {
+  await standalone(context);
+  await service(context);
+  const plays: { trackId: string; deviceId: string; requestId: string }[] = [];
+  await context.route('**/wavelength.v1.DevicePlaybackService/ListPlaybackDevices', (route) =>
+    route.fulfill({
+      json: { devices: [{ id: 'bed', name: 'Bedroom', locationId: 'home', locationName: 'Home' }] },
+    }),
+  );
+  await context.route('**/wavelength.v1.DevicePlaybackService/PlayOnDevice', (route) => {
+    plays.push(route.request().postDataJSON());
+    return route.fulfill({ json: { status: 'unconfirmed' } });
+  });
+  await connect(page);
+  await page.getByRole('tab', { name: 'Library', exact: true }).click();
+  await page.getByRole('button', { name: 'More options for Weightless', exact: true }).click();
+  await page.getByRole('button', { name: 'Play on speaker', exact: true }).click();
+  await expect(page.getByText('Home', { exact: true }).last()).toBeVisible();
+  await page.getByRole('radio', { name: 'Bedroom', exact: true }).click();
+  expect(plays).toHaveLength(0);
+  await page.getByRole('button', { name: 'Play on selected speaker', exact: true }).click();
+  await expect(
+    page.getByText('Playback on Bedroom could not be confirmed. Check the speaker.'),
+  ).toBeVisible();
+  expect(plays).toEqual([
+    { trackId: expect.any(String), deviceId: 'bed', requestId: expect.any(String) },
+  ]);
+});
+
 async function downloadSong(page: Page) {
   await page.getByRole('tab', { name: 'Library', exact: true }).click();
   await page.getByRole('button', { name: 'More options for Weightless', exact: true }).click();

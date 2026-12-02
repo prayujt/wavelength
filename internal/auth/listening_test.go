@@ -55,7 +55,9 @@ func TestListeningSessionsAcrossMCPConnectAndGRPC(t *testing.T) {
 		t.Fatal("conflicting request accepted", err)
 	}
 	mcp := mcpClient(t, server, alice.Access)
-	tool(t, mcp, "report_listening_progress", map[string]any{"session_id": in.RequestId, "listened_ms": 30000, "position_ms": 90000, "playing": true}, false)
+	if _, err := client.ReportListeningProgress(ctx, rpcRequest(alice.Access, &pb.ReportListeningProgressRequest{SessionId: in.RequestId, ListenedMs: 30000, PositionMs: 90000, Playing: true})); err != nil {
+		t.Fatal(err)
+	}
 	// Parallel delayed updates cannot roll cumulative time backwards.
 	var wg sync.WaitGroup
 	for _, ms := range []int64{1000, 35000, 32000, 45000, 40000} {
@@ -73,7 +75,9 @@ func TestListeningSessionsAcrossMCPConnectAndGRPC(t *testing.T) {
 	if err != nil || done.Msg.ListenedMs != 45000 || done.Msg.Outcome != "skipped" || done.Msg.Playing || done.Msg.EndedAt == nil {
 		t.Fatal(done, err)
 	}
-	tool(t, mcp, "report_listening_progress", map[string]any{"session_id": in.RequestId, "listened_ms": 99000, "position_ms": 150000, "playing": true}, false)
+	if _, err := client.ReportListeningProgress(ctx, rpcRequest(alice.Access, &pb.ReportListeningProgressRequest{SessionId: in.RequestId, ListenedMs: 99000, PositionMs: 150000, Playing: true})); err != nil {
+		t.Fatal(err)
+	}
 	final, err := client.FinishListeningSession(ctx, rpcRequest(alice.Access, &pb.FinishListeningSessionRequest{SessionId: in.RequestId, Outcome: "skipped", ListenedMs: 45000, PositionMs: 120000}))
 	if err != nil || final.Msg.ListenedMs != 45000 || !final.Msg.EndedAt.AsTime().Equal(done.Msg.EndedAt.AsTime()) {
 		t.Fatal("finished session changed", final, err)
@@ -86,10 +90,20 @@ func TestListeningSessionsAcrossMCPConnectAndGRPC(t *testing.T) {
 	if connect.CodeOf(err) != connect.CodeNotFound {
 		t.Fatal("other listener updated session", err)
 	}
-	tool(t, mcpClient(t, server, read.Access), "start_listening_session", map[string]any{"track_id": track.Id, "origin": "direct", "request_id": "readonly-session"}, true)
-	tool(t, mcp, "start_listening_session", map[string]any{"track_id": track.Id, "origin": "queue", "request_id": "listen-session-2"}, false)
-	tool(t, mcp, "finish_listening_session", map[string]any{"session_id": "listen-session-2", "outcome": "completed", "listened_ms": 180000, "position_ms": 180000}, false)
-	tool(t, mcp, "start_listening_session", map[string]any{"track_id": track.Id, "origin": "restored", "request_id": "listen-session-3"}, false)
+	for _, name := range []string{"start_listening_session", "report_listening_progress", "finish_listening_session"} {
+		assertToolAbsent(t, mcp, name)
+	}
+	for _, in := range []*pb.StartListeningSessionRequest{
+		{TrackId: track.Id, Origin: "queue", RequestId: "listen-session-2"},
+		{TrackId: track.Id, Origin: "restored", RequestId: "listen-session-3"},
+	} {
+		if _, err := client.StartListeningSession(ctx, rpcRequest(alice.Access, in)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := client.FinishListeningSession(ctx, rpcRequest(alice.Access, &pb.FinishListeningSessionRequest{SessionId: "listen-session-2", Outcome: "completed", ListenedMs: 180000, PositionMs: 180000})); err != nil {
+		t.Fatal(err)
+	}
 	// History keeps its original metadata and catalog identities after an edit.
 	if _, err := db.Exec("UPDATE tracks SET artist='Changed',album='Changed',genre='Rock'"); err != nil {
 		t.Fatal(err)

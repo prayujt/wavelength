@@ -107,6 +107,8 @@ func WithPersonal(lib *library.Library, data *userdata.Service, manager *auth.Ma
 		path, handler := rpc.UserDataHandler(data, manager)
 		mux.Handle(path, handler)
 		if len(features) > 0 {
+			path, handler := rpc.DevicePlaybackHandler(features[0].Devices, manager)
+			mux.Handle(path, handler)
 			if features[0].Listening != nil {
 				path, handler := rpc.ListeningHandler(features[0].Listening, manager)
 				mux.Handle(path, handler)

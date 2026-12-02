@@ -21,7 +21,7 @@ same service and persist the same grants.
 
 | RPC | MCP | Permission |
 | --- | --- | --- |
-| `CreatePlaybackLink` | `create_playback_link` | Named identity and `wavelength:stream` |
+| `CreatePlaybackLink` | Not exposed through MCP | Named identity and `wavelength:stream` |
 | `CreateShare` | `create_share` | Named identity, `wavelength:write` and `wavelength:stream` |
 | `ListAccessLinks` | `list_access_links` | Named identity; only your records |
 | `RevokeAccessLink` | `revoke_access_link` | Named identity and `wavelength:write`; only your records |
@@ -34,8 +34,7 @@ manage links. Existing OAuth grants must be authorized again to gain stream scop
 For an external player:
 
 1. Search the local library and obtain the track ID.
-2. Call `CreatePlaybackLink({track_id, expires_in_seconds: 10800})` or
-   `create_playback_link({track_id, expires_in_seconds: 10800})`.
+2. Call the `CreatePlaybackLink({track_id, expires_in_seconds: 10800})` RPC. For Home Assistant speakers, use [device playback](device-playback.md) instead.
 3. Give the returned absolute `url` to the player. No Authorization header or
    session cookie is needed when fetching it.
 
@@ -82,5 +81,5 @@ history is retained. Public responses use private/no-store caching and no-referr
 credentials and redact them from proxy/access logs. Revocation blocks subsequent
 requests; audio already delivered or being transferred cannot be recalled.
 
-This provides HTTP playback URLs for Sonos controllers. Speaker discovery, Sonos
-queue control and casting UI are separate integrations.
+For configured Home Assistant speakers, [device playback](device-playback.md)
+issues audio grants internally and measures listening without exposing the URL.

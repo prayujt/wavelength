@@ -24,6 +24,7 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/prayujt/wavelength/internal/auth"
 	"github.com/prayujt/wavelength/internal/database"
+	"github.com/prayujt/wavelength/internal/deviceplayback"
 	"github.com/prayujt/wavelength/internal/library"
 	"github.com/prayujt/wavelength/internal/listening"
 	"github.com/prayujt/wavelength/internal/playfeed"
@@ -167,6 +168,10 @@ func app(t *testing.T, issuer, dataDir, music string, acquisition ...func(*sql.D
 }
 
 func appWithOptions(t *testing.T, issuer, dataDir, music string, options []httpserver.Option, acquisition ...func(*sql.DB, *library.Library, *userdata.Service) transportmcp.Features) (*httptest.Server, *sql.DB) {
+	return appWithDeviceConfig(t, issuer, dataDir, music, options, deviceplayback.Config{}, acquisition...)
+}
+
+func appWithDeviceConfig(t *testing.T, issuer, dataDir, music string, options []httpserver.Option, cfg deviceplayback.Config, acquisition ...func(*sql.DB, *library.Library, *userdata.Service) transportmcp.Features) (*httptest.Server, *sql.DB) {
 	t.Helper()
 	db, err := database.Open(context.Background(), dataDir)
 	if err != nil {
@@ -194,6 +199,11 @@ func appWithOptions(t *testing.T, issuer, dataDir, music string, options []https
 	}
 	features[0].Links = links
 	features[0].Listening = listening.New(database.ListeningStore{DB: db}, lib)
+	devices, err := deviceplayback.New(context.Background(), cfg, links, features[0].Listening)
+	if err != nil {
+		t.Fatal(err)
+	}
+	features[0].Devices = devices
 	options = append(options, httpserver.WithSharing(lib, links))
 	feedCtx, stopFeed := context.WithCancel(context.Background())
 	options = append(options, httpserver.WithPlayFeed(playfeed.New(feedCtx, lib, database.PlayFeedStore{DB: db}, database.ListeningStore{DB: db}, nil, nil), manager))
@@ -203,6 +213,9 @@ func appWithOptions(t *testing.T, issuer, dataDir, music string, options []https
 	t.Cleanup(func() {
 		stopFeed()
 		server.Close()
+		if devices != nil {
+			devices.Close()
+		}
 		for _, feature := range features {
 			if feature.Ingest != nil {
 				feature.Ingest.Close()
