@@ -12,6 +12,7 @@ import (
 	"github.com/prayujt/wavelength/internal/auth"
 	"github.com/prayujt/wavelength/internal/config"
 	"github.com/prayujt/wavelength/internal/database"
+	"github.com/prayujt/wavelength/internal/deviceplayback"
 	"github.com/prayujt/wavelength/internal/discovery"
 	"github.com/prayujt/wavelength/internal/ingest"
 	"github.com/prayujt/wavelength/internal/library"
@@ -71,6 +72,15 @@ func Run(ctx context.Context, c config.Config) error {
 	if lib != nil {
 		data := userdata.New(database.StateStore{DB: db}, lib)
 		links := sharing.New(database.GrantStore{DB: db}, lib, c.PublicURL)
+		history := listening.New(database.ListeningStore{DB: db}, lib)
+		ha := c.HomeAssistant
+		devices, err := deviceplayback.New(ctx, deviceplayback.Config{URL: ha.URL, Token: ha.Token, LocationsJSON: ha.LocationsJSON, AllowedUsers: ha.AllowedUsers}, links, history)
+		if err != nil {
+			return fmt.Errorf("configure Home Assistant playback: %w", err)
+		}
+		if devices != nil {
+			defer devices.Close()
+		}
 		options = append(options, httpserver.WithSharing(lib, links))
 		source := youtube.NewWithConcurrency(concurrency + 1)
 		source.SetMetrics(metrics)
@@ -121,7 +131,7 @@ func Run(ctx context.Context, c config.Config) error {
 		}()
 		defer func() { stopCleanup(); <-cleanupDone }()
 
-		options = append(options, httpserver.WithNative(lib, manager), httpserver.WithPersonal(lib, data, manager, transportmcp.Features{Discovery: discovery, Ingest: imports, Links: links, Listening: listening.New(database.ListeningStore{DB: db}, lib)}))
+		options = append(options, httpserver.WithNative(lib, manager), httpserver.WithPersonal(lib, data, manager, transportmcp.Features{Discovery: discovery, Ingest: imports, Links: links, Listening: history, Devices: devices}))
 	}
 	servers := []server{{name: "native", http: httpserver.NewWithMetrics(c.Addr, db.PingContext, metrics, options...)}}
 	if c.MetricsAddr != "" {

@@ -1,0 +1,123 @@
+package auth_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"connectrpc.com/connect"
+	pb "github.com/prayujt/wavelength/gen/wavelength/v1"
+	"github.com/prayujt/wavelength/gen/wavelength/v1/wavelengthv1connect"
+	"github.com/prayujt/wavelength/internal/auth"
+	"github.com/prayujt/wavelength/internal/deviceplayback"
+)
+
+func TestDevicePlaybackMCPAndConnect(t *testing.T) {
+	ctx := context.Background()
+	music := t.TempDir()
+	if err := os.WriteFile(filepath.Join(music, "tone.mp3"), []byte("fixture audio"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	issuer := provider(t, "")
+	hash := sha256.Sum256([]byte(issuer.URL + "\x00alice"))
+	owner := "oidc:" + hex.EncodeToString(hash[:])
+	var mu sync.Mutex
+	commands := 0
+	stream := ""
+	ha := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Header.Get("Authorization") != "Bearer fixture-ha-token" {
+			w.WriteHeader(401)
+			return
+		}
+		switch r.URL.Path {
+		case "/api/services/media_player/play_media":
+			var in map[string]string
+			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&in) != nil || len(in) != 4 || in["entity_id"] != "media_player.bedroom" || in["media_content_type"] != "music" || in["enqueue"] != "play" || !strings.Contains(in["media_content_id"], "/play/") {
+				t.Error("unexpected speaker action")
+				w.WriteHeader(400)
+				return
+			}
+			commands++
+			stream = in["media_content_id"]
+			w.WriteHeader(200)
+		case "/api/states/media_player.bedroom":
+			state := "idle"
+			if stream != "" {
+				state = "playing"
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"entity_id": "media_player.bedroom", "state": state, "attributes": map[string]any{"supported_features": 512, "media_content_id": stream}})
+		default:
+			t.Error("unexpected Home Assistant endpoint")
+			w.WriteHeader(404)
+		}
+	}))
+	defer ha.Close()
+	s, db := appWithDeviceConfig(t, issuer.URL, t.TempDir(), music, nil, deviceplayback.Config{URL: ha.URL, Token: "fixture-ha-token", AllowedUsers: owner, LocationsJSON: `[{"id":"home","name":"Home","devices":[{"id":"bed","name":"Bedroom","entity_id":"media_player.bedroom"}]},{"id":"office","name":"Office","devices":[{"id":"desk","name":"Desk","entity_id":"media_player.desk"}]}]`})
+	reg := register(t, s, "none")
+	scopes := auth.ScopeRead + " " + auth.ScopeWrite + " " + auth.ScopeStream
+	alice := grant(t, s, reg, scopes, "alice")
+	bob := grant(t, s, reg, scopes, "bob")
+	noWrite := grant(t, s, reg, auth.ScopeRead+" "+auth.ScopeStream, "alice")
+	noStream := grant(t, s, reg, auth.ScopeRead+" "+auth.ScopeWrite, "alice")
+	lib := wavelengthv1connect.NewLibraryServiceClient(s.Client(), s.URL)
+	catalog, err := lib.ListTracks(ctx, rpcRequest(alice.Access, &pb.ListTracksRequest{}))
+	if err != nil || len(catalog.Msg.Tracks) != 1 {
+		t.Fatal(catalog, err)
+	}
+	track := catalog.Msg.Tracks[0].Id
+	api := wavelengthv1connect.NewDevicePlaybackServiceClient(s.Client(), s.URL)
+	result, err := api.ListPlaybackDevices(ctx, rpcRequest(alice.Access, &pb.ListPlaybackDevicesRequest{}))
+	if err != nil || len(result.Msg.Devices) != 2 || result.Msg.Devices[0].LocationName != "Home" || result.Msg.Devices[1].LocationName != "Office" {
+		t.Fatal(result, err)
+	}
+	foreign, err := api.ListPlaybackDevices(ctx, rpcRequest(bob.Access, &pb.ListPlaybackDevicesRequest{}))
+	if err != nil || len(foreign.Msg.Devices) != 0 {
+		t.Fatal(foreign, err)
+	}
+	in := &pb.PlayOnDeviceRequest{TrackId: track, DeviceId: "bed", RequestId: "fixture-play-id"}
+	for _, token := range []string{bob.Access, noWrite.Access, noStream.Access} {
+		if _, err := api.PlayOnDevice(ctx, rpcRequest(token, in)); connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Fatal(err)
+		}
+	}
+	mcp := mcpClient(t, s, alice.Access)
+	output := tool(t, mcp, "list_playback_devices", nil, false)
+	if len(output["devices"].([]any)) != 2 {
+		t.Fatal(output)
+	}
+	first := tool(t, mcp, "play_on_device", map[string]any{"track_id": track, "device_id": "bed", "request_id": in.RequestId}, false)
+	if first["status"] != "playing" || first["session_id"] == nil || first["url"] != nil {
+		t.Fatal(first)
+	}
+	retry, err := api.PlayOnDevice(ctx, rpcRequest(alice.Access, in))
+	if err != nil || retry.Msg.SessionId != first["session_id"] {
+		t.Fatal(retry, err)
+	}
+	conflict := &pb.PlayOnDeviceRequest{TrackId: track, DeviceId: "desk", RequestId: in.RequestId}
+	if _, err := api.PlayOnDevice(ctx, rpcRequest(alice.Access, conflict)); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	count, audioURL := commands, stream
+	mu.Unlock()
+	if count != 1 {
+		t.Fatalf("got %d speaker commands", count)
+	}
+	if resp := do(t, http.DefaultClient, "GET", audioURL, nil); resp.StatusCode != http.StatusOK {
+		t.Fatal(resp.StatusCode)
+	}
+	var sessions int
+	if err := db.QueryRow("SELECT count(*) FROM listening_sessions WHERE owner=? AND track_id=?", owner, track).Scan(&sessions); err != nil || sessions != 1 {
+		t.Fatal(sessions, err)
+	}
+}

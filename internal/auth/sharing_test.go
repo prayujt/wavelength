@@ -51,8 +51,7 @@ func TestPlaybackAndSharingAcrossRPCMCPAndHTTP(t *testing.T) {
 	}
 	id, other := page.Msg.Tracks[0].Id, page.Msg.Tracks[1].Id
 	mcp := mcpClient(t, s, alice.Access)
-	noStream := mcpClient(t, s, readOnly.Access)
-	tool(t, noStream, "create_playback_link", map[string]any{"track_id": id}, true)
+	assertToolAbsent(t, mcp, "create_playback_link")
 	if _, err := rpc.CreatePlaybackLink(ctx, rpcRequest(readOnly.Access, &pb.CreatePlaybackLinkRequest{TrackId: id})); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Fatal("read-only token minted audio access", err)
 	}
@@ -192,12 +191,15 @@ func TestPlaybackAndSharingAcrossRPCMCPAndHTTP(t *testing.T) {
 	if response := do(t, http.DefaultClient, "GET", direct.Msg.Url, map[string]string{"Range": "bytes=1-", "If-None-Match": "*"}); response.StatusCode != 404 {
 		t.Fatal("revoked link bypassed checks", response.StatusCode)
 	}
-	fromMCP := tool(t, mcp, "create_playback_link", map[string]any{"track_id": id, "expires_in_seconds": 60}, false)
-	playbackID := fromMCP["link"].(map[string]any)["id"].(string)
+	short, err := rpc.CreatePlaybackLink(ctx, rpcRequest(alice.Access, &pb.CreatePlaybackLinkRequest{TrackId: id, ExpiresInSeconds: 60}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	playbackID := short.Msg.Link.Id
 	if _, err := db.Exec("UPDATE media_grants SET expires_at=? WHERE id=?", time.Now().Add(-time.Second).UnixMilli(), playbackID); err != nil {
 		t.Fatal(err)
 	}
-	if response := do(t, http.DefaultClient, "GET", fromMCP["url"].(string), nil); response.StatusCode != 404 {
+	if response := do(t, http.DefaultClient, "GET", short.Msg.Url, nil); response.StatusCode != 404 {
 		t.Fatal("expired link worked", response.StatusCode)
 	}
 	for _, ttl := range []int32{-1, 1, 86401} {

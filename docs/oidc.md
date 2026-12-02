@@ -171,7 +171,7 @@ playback links or shares. Existing grants do not gain permissions on refresh;
 reconnect and authorize again. Consent describes streaming and link creation.
 
 `get_playback_info` returns a private URL requiring a signed-in browser or a
-stream-scoped bearer header. `create_playback_link` deliberately creates a limited,
+stream-scoped bearer header. The `CreatePlaybackLink` RPC deliberately creates a limited,
 expiring bearer URL that another player can fetch without account credentials;
 `create_share` explicitly grants public access through a share webpage. See
 [sharing](sharing.md) for scopes, revocation and expiry. MCP has no audio-byte tool.

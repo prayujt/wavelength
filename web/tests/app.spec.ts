@@ -2117,3 +2117,60 @@ test('feed mode clears old queue on selection, reseeds suggestions and attribute
     queue.getByRole('button', { name: 'Play feed off', exact: true }),
   ).toHaveAttribute('aria-pressed', 'false');
 });
+
+test('plays a library track on a speaker only after destination confirmation', async ({
+  page,
+}) => {
+  await signedIn(page, true);
+  const played: unknown[] = [];
+  await page.route(
+    '**/wavelength.v1.DevicePlaybackService/ListPlaybackDevices',
+    (route) =>
+      route.fulfill({
+        json: {
+          devices: [
+            {
+              id: 'bed',
+              name: 'Bedroom',
+              locationId: 'home',
+              locationName: 'Home',
+            },
+            {
+              id: 'desk',
+              name: 'Desk',
+              locationId: 'office',
+              locationName: 'Office',
+            },
+          ],
+        },
+      }),
+  );
+  await page.route(
+    '**/wavelength.v1.DevicePlaybackService/PlayOnDevice',
+    (route) => {
+      played.push(route.request().postDataJSON());
+      return route.fulfill({
+        json: { status: 'playing', sessionId: 'verified-session' },
+      });
+    },
+  );
+  await page.goto('/');
+  const row = page.locator(`[data-track-id="${track.id}"]`);
+  await row
+    .getByRole('button', { name: 'More options for First Light' })
+    .click();
+  await row
+    .getByRole('button', { name: 'Play on speaker', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Play on speaker' });
+  await expect(dialog.getByText('Office', { exact: true })).toBeVisible();
+  await dialog.getByRole('radio', { name: 'Desk' }).check();
+  expect(played).toHaveLength(0);
+  await dialog
+    .getByRole('button', { name: 'Play on speaker', exact: true })
+    .click();
+  await expect(dialog.getByText('Playing on Desk.')).toBeVisible();
+  expect(played).toEqual([
+    { trackId: track.id, deviceId: 'desk', requestId: expect.any(String) },
+  ]);
+});

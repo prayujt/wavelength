@@ -7,6 +7,7 @@ import { SharingService } from '../gen/wavelength/v1/sharing_pb';
 import { PlayFeedService } from '../gen/wavelength/v1/playfeed_pb';
 import { ListeningService } from '../gen/wavelength/v1/listening_pb';
 import { RealtimeService } from '../gen/wavelength/v1/realtime_pb';
+import { DevicePlaybackService } from '../gen/wavelength/v1/deviceplayback_pb';
 import type { OAuthSession } from '../core/auth';
 import { createPreviewFetch } from '../preview/store';
 
@@ -56,6 +57,7 @@ export function createAPI(
     ingestion: createClient(IngestionService, transport),
     sharing: createClient(SharingService, transport),
     listening: createClient(ListeningService, transport),
+    devicePlayback: createClient(DevicePlaybackService, transport),
     realtime: createClient(RealtimeService, createConnectTransport(options)),
   };
 }

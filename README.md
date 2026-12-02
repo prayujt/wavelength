@@ -165,6 +165,8 @@ chunks. Media requests use the same authentication as the native API.
 
 Explicitly create temporary direct audio URLs for Sonos and other players with
 `SharingService.CreatePlaybackLink`, or public player pages with `CreateShare`.
+[Home Assistant speaker playback](docs/device-playback.md) lets the web, mobile,
+and MCP clients select a configured speaker without handling its audio URL.
 Playback links default to three hours; shares default to 30 days. Both are scoped
 to selected music and revocable. Songs, albums and playlists have
 share controls in the UI; **Links** manages public shares. See

@@ -9,6 +9,7 @@ import { PlayFeedService } from '../gen/wavelength/v1/playfeed_pb';
 import { ListeningService } from '../gen/wavelength/v1/listening_pb';
 import { SharingService } from '../gen/wavelength/v1/sharing_pb';
 import { RealtimeService } from '../gen/wavelength/v1/realtime_pb';
+import { DevicePlaybackService } from '../gen/wavelength/v1/deviceplayback_pb';
 import {
   LibraryService,
   UserDataService,
@@ -47,6 +48,7 @@ export function createAPI(
     discovery: createClient(DiscoveryService, transport),
     ingestion: createClient(IngestionService, transport),
     realtime: createClient(RealtimeService, transport),
+    devicePlayback: createClient(DevicePlaybackService, transport),
   };
 }
 

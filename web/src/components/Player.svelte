@@ -7,11 +7,13 @@
     Play,
     SkipBack,
     SkipForward,
+    Speaker,
     Sparkles,
     Volume2,
     X,
   } from '@lucide/svelte';
   import type { PlayerState } from '../lib/player.svelte';
+  import type { Track } from '../gen/wavelength/v1/library_pb';
   import { duration } from '../lib/format';
   import { observeAudioActivity } from '../lib/audio-activity';
   import SongCredits from './SongCredits.svelte';
@@ -19,10 +21,12 @@
   import Notice from './Notice.svelte';
   import Lyrics from './Lyrics.svelte';
   import PlaybackWave from './PlaybackWave.svelte';
+  import SpeakerPicker from './SpeakerPicker.svelte';
   let { player }: { player: PlayerState } = $props();
   let audio: HTMLAudioElement;
   let showQueue = $state(false);
   let showLyrics = $state(false);
+  let speakerTrack = $state<Track>();
   let volume = $state(0.8);
   onMount(() => {
     player.audio = audio;
@@ -110,6 +114,11 @@
   </aside>
 {/if}
 {#if showLyrics}<Lyrics {player} close={() => (showLyrics = false)} />{/if}
+{#if speakerTrack}<SpeakerPicker
+    trackId={speakerTrack.id}
+    title={speakerTrack.title}
+    close={() => (speakerTrack = undefined)}
+  />{/if}
 <footer class="player">
   <div class="now-playing">
     <Cover
@@ -170,6 +179,15 @@
     </div>
   </div>
   <div class="player-tools">
+    <button
+      class="icon-button"
+      aria-label="Play on speaker"
+      aria-haspopup="dialog"
+      title="Play on speaker"
+      disabled={!player.track}
+      onclick={() => (speakerTrack = player.track)}
+      ><Speaker size={18} /></button
+    >
     <button
       class="icon-button"
       class:active={showLyrics}

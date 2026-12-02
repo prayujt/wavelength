@@ -31,13 +31,14 @@ import {
   Play,
   Share2,
   SkipForward,
+  Speaker,
   UserRound,
   X,
   type LucideIcon,
 } from 'lucide-react-native';
 import type { Album, Artist, Playlist, Track } from '../gen/wavelength/v1/library_pb';
 import { clock } from '../core/queue';
-import { useAPI } from '../lib/session';
+import { useAPI, useSession } from '../lib/session';
 import { usePlayer } from '../lib/player';
 import { usePlaylists } from '../lib/queries';
 import { color } from '../lib/theme';
@@ -46,6 +47,7 @@ import { Equalizer } from './equalizer';
 import { Button, IconButton, Press, Txt, useReducedMotion } from './ui';
 import { useFeedback } from './feedback';
 import { useDevice } from './device';
+import { SpeakerPicker } from './speaker-picker';
 
 type Menu = { open(track: Track): void; share(ids: string[], name: string): Promise<void> };
 const MenuContext = createContext<Menu>({ open() {}, async share() {} });
@@ -53,7 +55,8 @@ export const useMediaMenu = () => useContext(MenuContext);
 
 export function MediaMenuProvider({ children }: { children: React.ReactNode }) {
   const [track, setTrack] = useState<Track | null>(null),
-    [adding, setAdding] = useState(false);
+    [page, setPage] = useState<'actions' | 'playlist' | 'speakers'>('actions');
+  const [sendingToSpeaker, setSendingToSpeaker] = useState(false);
   const [shared, setShared] = useState<{ url: string; name: string } | null>(null);
   const [sheetProgress] = useState(() => new Animated.Value(0));
   const [sheetHeight, setSheetHeight] = useState(0);
@@ -65,11 +68,12 @@ export function MediaMenuProvider({ children }: { children: React.ReactNode }) {
     player = usePlayer(),
     feedback = useFeedback(),
     cache = useQueryClient();
+  const { preview } = useSession();
   const playlists = usePlaylists(),
     insets = useSafeAreaInsets();
   function resetMenu() {
     setTrack(null);
-    setAdding(false);
+    setPage('actions');
   }
   function animateMenu(toValue: number) {
     return Animated.timing(sheetProgress, {
@@ -81,7 +85,7 @@ export function MediaMenuProvider({ children }: { children: React.ReactNode }) {
     });
   }
   function close() {
-    if (closing) return Promise.resolve();
+    if (closing || sendingToSpeaker) return Promise.resolve();
     if (reduced) {
       resetMenu();
       return Promise.resolve();
@@ -110,6 +114,9 @@ export function MediaMenuProvider({ children }: { children: React.ReactNode }) {
   }
   const actions: { title: string; icon: LucideIcon; run(): unknown }[] = track
     ? [
+        ...(!preview
+          ? [{ title: 'Play on speaker', icon: Speaker, run: () => setPage('speakers') }]
+          : []),
         ...(device.enabled
           ? [
               {
@@ -147,7 +154,7 @@ export function MediaMenuProvider({ children }: { children: React.ReactNode }) {
           title: 'Add to playlist',
           icon: ListPlus,
           run() {
-            setAdding(true);
+            setPage('playlist');
           },
         },
         {
@@ -220,7 +227,7 @@ export function MediaMenuProvider({ children }: { children: React.ReactNode }) {
         open(value) {
           sheetProgress.setValue(reduced ? 1 : 0);
           setTrack(value);
-          setAdding(false);
+          setPage('actions');
         },
         share,
       }}
@@ -285,59 +292,72 @@ export function MediaMenuProvider({ children }: { children: React.ReactNode }) {
                   {track?.artist}
                 </Txt>
               </View>
-              <IconButton icon={X} label="Close menu" onPress={() => void close()} />
+              <IconButton
+                icon={X}
+                label="Close menu"
+                disabled={sendingToSpeaker}
+                onPress={() => void close()}
+              />
             </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {adding ? (
-                <View style={{ paddingHorizontal: 8 }}>
-                  <Txt size={20} weight="display" style={{ padding: 16 }}>
-                    Add to a playlist
-                  </Txt>
-                  {playlists.data?.playlists.map((p) => (
+            {page === 'speakers' && track ? (
+              <SpeakerPicker
+                trackId={track.id}
+                onSending={setSendingToSpeaker}
+                onDone={() => void close()}
+              />
+            ) : (
+              <ScrollView showsVerticalScrollIndicator={false}>
+                {page === 'playlist' ? (
+                  <View style={{ paddingHorizontal: 8 }}>
+                    <Txt size={20} weight="display" style={{ padding: 16 }}>
+                      Add to a playlist
+                    </Txt>
+                    {playlists.data?.playlists.map((p) => (
+                      <Press
+                        key={p.id}
+                        label={`Add to ${p.name}`}
+                        onPress={async () => {
+                          await api.user.updatePlaylist({ id: p.id, addTrackIds: [track!.id] });
+                          void cache.invalidateQueries({ queryKey: ['playlists'] });
+                          void cache.invalidateQueries({ queryKey: ['playlist', p.id] });
+                          feedback.notify(`Added to ${p.name}`);
+                          close();
+                        }}
+                        style={s.menuRow}
+                      >
+                        <ListPlus size={22} color={color.accent} />
+                        <Txt style={{ flex: 1 }}>{p.name}</Txt>
+                        <ChevronRight size={18} color={color.faint} />
+                      </Press>
+                    ))}
                     <Press
-                      key={p.id}
-                      label={`Add to ${p.name}`}
-                      onPress={async () => {
-                        await api.user.updatePlaylist({ id: p.id, addTrackIds: [track!.id] });
-                        void cache.invalidateQueries({ queryKey: ['playlists'] });
-                        void cache.invalidateQueries({ queryKey: ['playlist', p.id] });
-                        feedback.notify(`Added to ${p.name}`);
+                      label="Create a new playlist"
+                      onPress={() => {
+                        const id = track!.id;
                         close();
+                        router.push({ pathname: '/playlist-edit', params: { add: id } });
                       }}
                       style={s.menuRow}
                     >
-                      <ListPlus size={22} color={color.accent} />
-                      <Txt style={{ flex: 1 }}>{p.name}</Txt>
-                      <ChevronRight size={18} color={color.faint} />
+                      <CirclePlus size={22} color={color.accent} />
+                      <Txt>Create a new playlist</Txt>
                     </Press>
-                  ))}
-                  <Press
-                    label="Create a new playlist"
-                    onPress={() => {
-                      const id = track!.id;
-                      close();
-                      router.push({ pathname: '/playlist-edit', params: { add: id } });
-                    }}
-                    style={s.menuRow}
-                  >
-                    <CirclePlus size={22} color={color.accent} />
-                    <Txt>Create a new playlist</Txt>
-                  </Press>
-                </View>
-              ) : (
-                actions.map((action) => (
-                  <Press
-                    key={action.title}
-                    label={action.title}
-                    onPress={action.run}
-                    style={s.menuRow}
-                  >
-                    <action.icon size={22} color={color.muted} strokeWidth={1.6} />
-                    <Txt style={{ flex: 1 }}>{action.title}</Txt>
-                  </Press>
-                ))
-              )}
-            </ScrollView>
+                  </View>
+                ) : (
+                  actions.map((action) => (
+                    <Press
+                      key={action.title}
+                      label={action.title}
+                      onPress={action.run}
+                      style={s.menuRow}
+                    >
+                      <action.icon size={22} color={color.muted} strokeWidth={1.6} />
+                      <Txt style={{ flex: 1 }}>{action.title}</Txt>
+                    </Press>
+                  ))
+                )}
+              </ScrollView>
+            )}
           </Animated.View>
         </View>
       </Modal>

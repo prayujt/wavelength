@@ -8,23 +8,6 @@ import (
 	"github.com/prayujt/wavelength/internal/listening"
 )
 
-type startListeningInput struct {
-	TrackID   string `json:"track_id"`
-	Origin    string `json:"origin" jsonschema:"direct, queue, or restored"`
-	RequestID string `json:"request_id" jsonschema:"Stable client-generated ID; reuse for retries"`
-}
-type listeningProgressInput struct {
-	SessionID  string `json:"session_id"`
-	ListenedMS int64  `json:"listened_ms" jsonschema:"Cumulative listening time, excluding pauses, buffering and seek jumps"`
-	PositionMS int64  `json:"position_ms"`
-	Playing    bool   `json:"playing"`
-}
-type finishListeningInput struct {
-	SessionID  string `json:"session_id"`
-	Outcome    string `json:"outcome" jsonschema:"completed, skipped, or stopped"`
-	ListenedMS int64  `json:"listened_ms"`
-	PositionMS int64  `json:"position_ms"`
-}
 type listeningQueryInput struct {
 	TrackID  string `json:"track_id,omitempty"`
 	ArtistID string `json:"artist_id,omitempty" jsonschema:"Local library artist ID"`
@@ -45,18 +28,6 @@ func listeningRecord(s listening.Session) object {
 	return out
 }
 func registerListening(s *mcp.Server, data *listening.Service) {
-	add(s, "start_listening_session", "Report a track that your player started. Records activity; does not start playback. Requires wavelength:write.", true, false, func(ctx context.Context, in startListeningInput) (object, error) {
-		item, err := data.Start(ctx, owner(ctx), in.TrackID, in.Origin, in.RequestID)
-		return object{"session": listeningRecord(item)}, err
-	})
-	add(s, "report_listening_progress", "Report cumulative listening time and current position for your session. Seeking changes position, not listened time.", true, false, func(ctx context.Context, in listeningProgressInput) (object, error) {
-		item, err := data.Report(ctx, owner(ctx), in.SessionID, listening.Progress{ListenedMS: in.ListenedMS, PositionMS: in.PositionMS, Playing: in.Playing})
-		return object{"session": listeningRecord(item)}, err
-	})
-	add(s, "finish_listening_session", "Report completion, a skip, or an explicit stop. Repeating the same outcome is safe.", true, false, func(ctx context.Context, in finishListeningInput) (object, error) {
-		item, err := data.Finish(ctx, owner(ctx), in.SessionID, in.Outcome, listening.Progress{ListenedMS: in.ListenedMS, PositionMS: in.PositionMS})
-		return object{"session": listeningRecord(item)}, err
-	})
 	add(s, "list_listening_sessions", "Read your detailed listening history, newest first. Combine track, album, artist, start-date, origin and outcome filters. Metadata is captured at playback time; anonymous shares and raw audio requests are not attributed to you.", false, false, func(ctx context.Context, in listeningQueryInput) (object, error) {
 		var since, until time.Time
 		for i, value := range []string{in.Since, in.Until} {

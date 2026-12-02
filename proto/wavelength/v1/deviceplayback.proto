@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package wavelength.v1;
+
+option go_package = "github.com/prayujt/wavelength/gen/wavelength/v1;wavelengthv1";
+
+// DevicePlaybackService controls configured remote speakers, not the local app player.
+service DevicePlaybackService {
+  rpc ListPlaybackDevices(ListPlaybackDevicesRequest) returns (ListPlaybackDevicesResponse);
+  rpc PlayOnDevice(PlayOnDeviceRequest) returns (PlayOnDeviceResponse);
+}
+
+message ListPlaybackDevicesRequest {}
+
+message PlaybackDevice {
+  string id = 1;
+  string name = 2;
+  string location_id = 3;
+  string location_name = 4;
+}
+
+message ListPlaybackDevicesResponse {
+  repeated PlaybackDevice devices = 1;
+}
+
+message PlayOnDeviceRequest {
+  string track_id = 1;
+  string device_id = 2;
+  // Use the same request ID only when retrying the same selection.
+  string request_id = 3;
+}
+
+message PlayOnDeviceResponse {
+  // "playing" means the selected track was observed; "unconfirmed" does not.
+  string status = 1;
+  // Populated only when the listening session has been recorded.
+  string session_id = 2;
+}

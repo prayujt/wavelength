@@ -1,13 +1,12 @@
 # Listening history
 
-`ListeningService` is available over Connect, gRPC and gRPC-Web. MCP exposes the
-same service through four tools:
+`ListeningService` is available over Connect, gRPC and gRPC-Web. MCP exposes read-only queries against the same service:
 
 | RPC | MCP tool |
 | --- | --- |
-| `StartListeningSession` | `start_listening_session(track_id, origin, request_id)` |
-| `ReportListeningProgress` | `report_listening_progress(session_id, listened_ms, position_ms, playing)` |
-| `FinishListeningSession` | `finish_listening_session(session_id, outcome, listened_ms, position_ms)` |
+| `StartListeningSession` | Not exposed through MCP |
+| `ReportListeningProgress` | Not exposed through MCP |
+| `FinishListeningSession` | Not exposed through MCP |
 | `ListListeningSessions` | `list_listening_sessions(track_id?, artist_id?, album_id?, since?, until?, origin?, outcome?, limit?, offset?)` |
 
 These calls record activity; audio still travels through the media endpoint.
@@ -40,7 +39,8 @@ not represent a listener.
 
 Anonymous share visitors and raw audio requests are not added to the owner's
 personal history. External players using direct URLs must report their activity
-through RPC or MCP if they want this detail captured. Legacy scrobbles and the
+through RPC if they want this detail captured. Wavelength records its own
+[Home Assistant speaker playback](device-playback.md) automatically. Legacy scrobbles and the
 existing `RecordPlay`/`get_history` aggregate counts remain available separately;
 they cannot reconstruct duration or skips from old playback.
 

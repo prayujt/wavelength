@@ -5,6 +5,7 @@
     Ellipsis,
     RefreshCw,
     Share2,
+    Speaker,
     Trash2,
   } from '@lucide/svelte';
   import type { Track } from '../gen/wavelength/v1/library_pb';
@@ -21,6 +22,7 @@
   let sharing = $state(false);
   let deleting = $state(false);
   import SourcePicker from './SourcePicker.svelte';
+  import SpeakerPicker from './SpeakerPicker.svelte';
   import Notice from './Notice.svelte';
   let {
     id = '',
@@ -28,7 +30,9 @@
     downloadOptions,
   }: { id?: string; title: string; downloadOptions?: () => void } = $props();
   let menu: HTMLDivElement;
+  let menuButton: HTMLButtonElement;
   let open = $state(false);
+  let showSpeakers = $state(false);
   let choosing = $state<ExternalTrack>();
   let busy = $state(false);
   let error = $state('');
@@ -111,6 +115,7 @@
 <div class="track-menu" bind:this={menu}>
   <button
     class="icon-button"
+    bind:this={menuButton}
     aria-label={`More options for ${title}`}
     aria-expanded={open}
     disabled={busy}
@@ -118,6 +123,12 @@
   >
   {#if open}<div class="track-menu-options">
       {#if id}<button
+          onclick={() => {
+            menuButton.focus();
+            open = false;
+            showSpeakers = true;
+          }}><Speaker size={14} /> Play on speaker</button
+        ><button
           onclick={() => {
             open = false;
             sharing = true;
@@ -142,6 +153,11 @@
       dismiss={() => (error = '')}
     />{/if}
 </div>
+{#if showSpeakers}<SpeakerPicker
+    trackId={id}
+    {title}
+    close={() => (showSpeakers = false)}
+  />{/if}
 {#if choosing}<SourcePicker
     track={choosing}
     {busy}
