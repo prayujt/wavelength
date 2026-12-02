@@ -10,6 +10,7 @@ import {
   Link2,
   LogOut,
   ShieldCheck,
+  Speaker,
   Trash2,
   Volume2,
 } from 'lucide-react-native';
@@ -120,6 +121,16 @@ export function SettingsScreen() {
               icon: Link2,
               route: '/shares' as const,
             },
+            ...(!session.preview
+              ? [
+                  {
+                    title: 'Speaker queues',
+                    caption: 'Manage playback and upcoming songs on a speaker',
+                    icon: Speaker,
+                    route: '/speaker-queues' as const,
+                  },
+                ]
+              : []),
           ].map(({ title, caption, icon: Icon, route }) => (
             <Press
               key={title}
