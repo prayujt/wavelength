@@ -16,6 +16,7 @@ type playOnDeviceInput struct {
 }
 
 func registerDevicePlayback(s *mcp.Server, devices *deviceplayback.Service) {
+	registerDeviceQueue(s, devices)
 	add(s, "list_playback_devices", "List available physical playback devices grouped by configured location. Does not play audio.", false, false, func(ctx context.Context, _ struct{}) (object, error) {
 		list, err := devices.List(owner(ctx))
 		if err != nil && !errors.Is(err, deviceplayback.ErrForbidden) {

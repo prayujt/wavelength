@@ -203,6 +203,9 @@ func appWithDeviceConfig(t *testing.T, issuer, dataDir, music string, options []
 	if err != nil {
 		t.Fatal(err)
 	}
+	if devices != nil {
+		devices.SetQueueStore(database.StateStore{DB: db})
+	}
 	features[0].Devices = devices
 	options = append(options, httpserver.WithSharing(lib, links))
 	feedCtx, stopFeed := context.WithCancel(context.Background())

@@ -8,6 +8,8 @@ option go_package = "github.com/prayujt/wavelength/gen/wavelength/v1;wavelengthv
 service DevicePlaybackService {
   rpc ListPlaybackDevices(ListPlaybackDevicesRequest) returns (ListPlaybackDevicesResponse);
   rpc PlayOnDevice(PlayOnDeviceRequest) returns (PlayOnDeviceResponse);
+  rpc GetDeviceQueue(GetDeviceQueueRequest) returns (DeviceQueue);
+  rpc UpdateDeviceQueue(UpdateDeviceQueueRequest) returns (DeviceQueue);
 }
 
 message ListPlaybackDevicesRequest {}
@@ -35,4 +37,50 @@ message PlayOnDeviceResponse {
   string status = 1;
   // Populated only when the listening session has been recorded.
   string session_id = 2;
+}
+
+message GetDeviceQueueRequest {
+  string device_id = 1;
+}
+
+message DeviceQueueTrack {
+  string track_id = 1;
+  // Total entries to add for this track; zero means one. Copies have distinct IDs.
+  int32 copies = 2;
+}
+
+message DeviceQueueItem {
+  string id = 1;
+  string track_id = 2;
+  string title = 3;
+  string artist = 4;
+}
+
+// Only describes this authenticated listener's queue, never another listener's activity.
+message DeviceQueue {
+  string device_id = 1;
+  // An opaque compare-and-set token. Echo the last read revision when editing.
+  string revision = 2;
+  string state = 3;
+  string repeat_mode = 4;
+  repeated DeviceQueueItem items = 5;
+  string current_item_id = 6;
+  int64 position_ms = 7;
+  string status_reason = 8;
+}
+
+message UpdateDeviceQueueRequest {
+  string device_id = 1;
+  string expected_revision = 2;
+  // Stable for retries of this exact command, different for each intended command.
+  string request_id = 3;
+  // append, insert_next, replace, move, remove, clear, start, pause, resume,
+  // skip, stop, seek, or set_repeat. Unknown commands are rejected.
+  string action = 4;
+  repeated DeviceQueueTrack tracks = 5;
+  string item_id = 6;
+  // For move: place the item before this ID. Empty moves it to the end.
+  string before_item_id = 7;
+  string repeat_mode = 8;
+  int64 position_ms = 9;
 }

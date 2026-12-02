@@ -95,6 +95,25 @@ func TestDevicePlaybackMCPAndConnect(t *testing.T) {
 	if len(output["devices"].([]any)) != 2 {
 		t.Fatal(output)
 	}
+	q := exerciseDeviceQueueContract(t, ctx, api, alice.Access, bob.Access, noWrite.Access, noStream.Access, track)
+	updated := tool(t, mcp, "update_device_queue", map[string]any{
+		"device_id": "bed", "expected_revision": q.Revision, "request_id": "fixture-queue-insert", "action": "insert_next",
+		"tracks": []map[string]any{{"track_id": track}},
+	}, false)
+	read := &pb.GetDeviceQueueRequest{DeviceId: "bed"}
+	got, err := api.GetDeviceQueue(ctx, rpcRequest(alice.Access, read))
+	if err != nil || len(got.Msg.GetItems()) != 4 || got.Msg.GetRevision() != updated["revision"] {
+		t.Fatal(got, updated, err)
+	}
+	if readback := tool(t, mcp, "get_device_queue", map[string]any{"device_id": "bed"}, false); readback["revision"] != got.Msg.Revision || len(readback["items"].([]any)) != 4 {
+		t.Fatal(readback)
+	}
+	mu.Lock()
+	queueCommands := commands
+	mu.Unlock()
+	if queueCommands != 0 {
+		t.Fatalf("editing an idle queue issued %d physical commands", queueCommands)
+	}
 	first := tool(t, mcp, "play_on_device", map[string]any{"track_id": track, "device_id": "bed", "request_id": in.RequestId}, false)
 	if first["status"] != "playing" || first["session_id"] == nil || first["url"] != nil {
 		t.Fatal(first)

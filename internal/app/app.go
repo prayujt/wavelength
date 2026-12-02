@@ -79,6 +79,7 @@ func Run(ctx context.Context, c config.Config) error {
 			return fmt.Errorf("configure Home Assistant playback: %w", err)
 		}
 		if devices != nil {
+			devices.SetQueueStore(database.StateStore{DB: db})
 			defer devices.Close()
 		}
 		options = append(options, httpserver.WithSharing(lib, links))
