@@ -5,17 +5,22 @@
   import { api } from '../lib/session.svelte';
   import Modal from './Modal.svelte';
   import Notice from './Notice.svelte';
+  import SpeakerQueue from './SpeakerQueue.svelte';
 
   let {
     trackId,
     title,
     close,
-  }: { trackId: string; title: string; close: () => void } = $props();
+  }: { trackId?: string; title?: string; close: () => void } = $props();
   let devices = $state<PlaybackDevice[]>([]);
   let loading = $state(true);
   let loadError = $state('');
   let selectedId = $state('');
   let sending = $state(false);
+  let queueBusy = $state(false);
+  const busy = $derived(sending || queueBusy);
+  const selected = $derived(devices.find((device) => device.id === selectedId));
+  const label = $derived(trackId ? 'Play on speaker' : 'Speakers');
   let playError = $state('');
   let outcome = $state('');
   let closeButton: HTMLButtonElement;
@@ -74,9 +79,8 @@
   }
 
   async function play() {
-    if (sending || outcome) return;
-    const device = devices.find((candidate) => candidate.id === selectedId);
-    if (!device) return;
+    if (busy || outcome || !trackId || !selected) return;
+    const device = selected;
     sending = true;
     playError = '';
     try {
@@ -108,13 +112,16 @@
 </script>
 
 <Modal
-  label="Play on speaker"
+  {label}
   close={() => {
-    if (!sending) close();
+    if (!busy) close();
   }}
 >
-  <h2>Play on speaker</h2>
-  <p class="muted">{title} · Browser playback and queue won’t change.</p>
+  <h2>{label}</h2>
+  <p class="muted">
+    {#if title}{title} ·
+    {/if}Browser playback and queue won’t change.
+  </p>
   <div class="speaker-status" role="status">
     {#if loading}Loading speakers…
     {:else if outcome}{outcome}
@@ -125,7 +132,7 @@
   <Notice message={loadError || playError} />
   {#if !outcome}
     {#each locations as location}
-      <fieldset disabled={sending}>
+      <fieldset disabled={busy}>
         <legend>{location.name}</legend>
         {#each location.devices as device (device.id)}
           <label class="speaker-choice">
@@ -141,11 +148,23 @@
         {/each}
       </fieldset>
     {/each}
+    {#if selected}
+      {#key selected.id}
+        <SpeakerQueue
+          deviceId={selected.id}
+          name={selected.name}
+          {trackId}
+          {title}
+          disabled={sending}
+          onBusyChange={(value) => (queueBusy = value)}
+        />
+      {/key}
+    {/if}
   {/if}
   <div class="dialog-actions">
     <button
       class="button secondary"
-      disabled={sending}
+      disabled={busy}
       bind:this={closeButton}
       onclick={close}
     >
@@ -153,10 +172,10 @@
     </button>
     {#if loadError}
       <button class="button primary" onclick={load}>Reload speakers</button>
-    {:else if !outcome && devices.length}
+    {:else if !outcome && trackId && devices.length}
       <button
         class="button primary"
-        disabled={!selectedId || sending}
+        disabled={!selectedId || busy}
         onclick={play}
       >
         {sending

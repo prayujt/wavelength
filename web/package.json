@@ -15,6 +15,7 @@
     "format:check": "prettier --check .",
     "generate": "node scripts/generate.mjs",
     "test": "playwright test",
+    "test:unit": "node --experimental-strip-types --test tests/*.test.mjs",
     "test:integration": "playwright test --config playwright.integration.config.ts"
   },
   "dependencies": {
