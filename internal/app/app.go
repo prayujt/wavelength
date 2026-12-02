@@ -80,6 +80,7 @@ func Run(ctx context.Context, c config.Config) error {
 		}
 		if devices != nil {
 			devices.SetQueueStore(database.StateStore{DB: db})
+			devices.SetQueueTrackLookup(lib.Get)
 			defer devices.Close()
 		}
 		options = append(options, httpserver.WithSharing(lib, links))

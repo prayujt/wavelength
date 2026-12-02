@@ -27,6 +27,10 @@ func exerciseDeviceQueueContract(t *testing.T, ctx context.Context, api waveleng
 			t.Fatal("unauthorized queue mutation:", err)
 		}
 	}
+	missing := &pb.UpdateDeviceQueueRequest{DeviceId: "bed", ExpectedRevision: q.Msg.Revision, RequestId: "fixture-queue-missing", Action: "append", Tracks: []*pb.DeviceQueueTrack{{TrackId: "missing-track"}}}
+	if _, err := api.UpdateDeviceQueue(ctx, rpcRequest(alice, missing)); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Fatal("queue accepted a nonexistent library track:", err)
+	}
 	added, err := api.UpdateDeviceQueue(ctx, rpcRequest(alice, add))
 	if err != nil || len(added.Msg.GetItems()) != 3 || added.Msg.GetRevision() == q.Msg.Revision || added.Msg.GetCurrentItemId() != "" {
 		t.Fatal(added, err)

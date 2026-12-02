@@ -205,6 +205,7 @@ func appWithDeviceConfig(t *testing.T, issuer, dataDir, music string, options []
 	}
 	if devices != nil {
 		devices.SetQueueStore(database.StateStore{DB: db})
+		devices.SetQueueTrackLookup(lib.Get)
 	}
 	features[0].Devices = devices
 	options = append(options, httpserver.WithSharing(lib, links))
