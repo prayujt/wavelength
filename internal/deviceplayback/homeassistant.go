@@ -18,6 +18,20 @@ type player interface {
 	state(context.Context, string) (observation, error)
 }
 
+// Implemented only by adapters with explicit transport controls.
+type transportPlayer interface {
+	control(context.Context, string, string, int64) error
+}
+
+// Home Assistant MediaPlayerEntityFeature values.
+const (
+	featurePause     = 1 << 0
+	featureSeek      = 1 << 1
+	featurePlayMedia = 1 << 9
+	featureStop      = 1 << 12
+	featurePlay      = 1 << 14
+)
+
 var errRejected = errors.New("playback command rejected")
 
 type observation struct {
@@ -26,6 +40,7 @@ type observation struct {
 	Position, Duration     *float64
 	PositionAt             time.Time
 	Grouped, PlaySupported bool
+	Features               uint64
 }
 
 func (o observation) hasContent(streamURL string) bool {
@@ -75,7 +90,33 @@ func (h *homeAssistant) play(ctx context.Context, entity, streamURL string) erro
 	body, _ := json.Marshal(map[string]string{
 		"entity_id": entity, "media_content_id": streamURL, "media_content_type": "music", "enqueue": "play",
 	})
-	resp, err := h.request(ctx, http.MethodPost, "/api/services/media_player/play_media", body)
+	return h.command(ctx, "play_media", body)
+}
+
+func (h *homeAssistant) control(ctx context.Context, entity, action string, positionMS int64) error {
+	var service string
+	switch action {
+	case "pause":
+		service = "media_pause"
+	case "resume":
+		service = "media_play"
+	case "skip", "stop":
+		service = "media_stop"
+	case "seek":
+		service = "media_seek"
+	default:
+		return errRejected
+	}
+	params := map[string]any{"entity_id": entity}
+	if action == "seek" {
+		params["seek_position"] = float64(positionMS) / 1000
+	}
+	body, _ := json.Marshal(params)
+	return h.command(ctx, service, body)
+}
+
+func (h *homeAssistant) command(ctx context.Context, service string, body []byte) error {
+	resp, err := h.request(ctx, http.MethodPost, "/api/services/media_player/"+service, body)
 	if err != nil {
 		return err
 	}
@@ -118,7 +159,6 @@ func (h *homeAssistant) state(ctx context.Context, entity string) (observation, 
 	}
 	a := payload.Attributes
 	grouped := len(a.GroupMembers) > 1 || len(a.GroupMembers) == 1 && a.GroupMembers[0] != entity
-	const playMedia = 1 << 9 // Home Assistant MediaPlayerEntityFeature.PLAY_MEDIA
 	return observation{State: payload.State, ContentID: a.ContentID, Position: a.Position, Duration: a.Duration,
-		PositionAt: a.PositionAt, Grouped: grouped, PlaySupported: a.Features&playMedia != 0}, nil
+		PositionAt: a.PositionAt, Grouped: grouped, PlaySupported: a.Features&featurePlayMedia != 0, Features: a.Features}, nil
 }
