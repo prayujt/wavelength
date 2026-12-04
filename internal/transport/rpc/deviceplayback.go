@@ -14,6 +14,16 @@ import (
 
 type devicePlaybackService struct{ devices *deviceplayback.Service }
 
+func (s *devicePlaybackService) target(owner, legacy string, target *pb.PlaybackTarget) (string, error) {
+	if target == nil {
+		return s.devices.ResolveTarget(owner, []string{legacy})
+	}
+	if legacy != "" {
+		return "", deviceplayback.ErrInvalid
+	}
+	return s.devices.ResolveTarget(owner, target.GetRoomIds())
+}
+
 func DevicePlaybackHandler(devices *deviceplayback.Service, manager *auth.Manager) (string, http.Handler) {
 	path, handler := wavelengthv1connect.NewDevicePlaybackServiceHandler(&devicePlaybackService{devices}, connect.WithReadMaxBytes(16<<10))
 	return path, protect(handler, manager)
@@ -37,6 +47,32 @@ func (s *devicePlaybackService) ListPlaybackDevices(ctx context.Context, _ *conn
 	return connect.NewResponse(out), nil
 }
 
+func (s *devicePlaybackService) ListPlaybackRooms(ctx context.Context, _ *connect.Request[pb.ListPlaybackRoomsRequest]) (*connect.Response[pb.ListPlaybackRoomsResponse], error) {
+	owner, err := auth.PersonalID(ctx, false)
+	if err != nil {
+		return nil, failure(err)
+	}
+	out := &pb.ListPlaybackRoomsResponse{}
+	if s.devices == nil {
+		return connect.NewResponse(out), nil
+	}
+	devices, err := s.devices.List(owner)
+	if err != nil && !errors.Is(err, deviceplayback.ErrForbidden) {
+		return nil, devicePlaybackError(err)
+	}
+	locations := make(map[string]*pb.PlaybackLocation)
+	for _, d := range devices {
+		location := locations[d.LocationID]
+		if location == nil {
+			location = &pb.PlaybackLocation{Id: d.LocationID, Name: d.LocationName}
+			locations[d.LocationID] = location
+			out.Locations = append(out.Locations, location)
+		}
+		location.Rooms = append(location.Rooms, &pb.PlaybackRoom{Id: d.ID, Name: d.Name})
+	}
+	return connect.NewResponse(out), nil
+}
+
 func (s *devicePlaybackService) PlayOnDevice(ctx context.Context, r *connect.Request[pb.PlayOnDeviceRequest]) (*connect.Response[pb.PlayOnDeviceResponse], error) {
 	owner, err := auth.PersonalID(ctx, true)
 	if err != nil {
@@ -48,7 +84,11 @@ func (s *devicePlaybackService) PlayOnDevice(ctx context.Context, r *connect.Req
 	if s.devices == nil {
 		return nil, devicePlaybackError(deviceplayback.ErrDisabled)
 	}
-	result, err := s.devices.Play(ctx, owner, r.Msg.TrackId, r.Msg.DeviceId, r.Msg.RequestId)
+	id, err := s.target(owner, r.Msg.GetDeviceId(), r.Msg.GetTarget())
+	if err != nil {
+		return nil, devicePlaybackError(err)
+	}
+	result, err := s.devices.Play(ctx, owner, r.Msg.TrackId, id, r.Msg.RequestId)
 	if err != nil {
 		return nil, devicePlaybackError(err)
 	}
@@ -63,7 +103,11 @@ func (s *devicePlaybackService) GetDeviceQueue(ctx context.Context, r *connect.R
 	if s.devices == nil {
 		return nil, devicePlaybackError(deviceplayback.ErrDisabled)
 	}
-	q, err := s.devices.GetQueue(ctx, owner, r.Msg.GetDeviceId())
+	id, err := s.target(owner, r.Msg.GetDeviceId(), r.Msg.GetTarget())
+	if err != nil {
+		return nil, devicePlaybackError(err)
+	}
+	q, err := s.devices.GetQueue(ctx, owner, id)
 	if err != nil {
 		return nil, devicePlaybackError(err)
 	}
@@ -83,11 +127,15 @@ func (s *devicePlaybackService) UpdateDeviceQueue(ctx context.Context, r *connec
 		return nil, devicePlaybackError(deviceplayback.ErrDisabled)
 	}
 	m := r.Msg
-	c := deviceplayback.QueueCommand{Action: m.GetAction(), ItemID: m.GetItemId(), BeforeItemID: m.GetBeforeItemId(), RepeatMode: m.GetRepeatMode(), PositionMS: m.GetPositionMs()}
-	for _, t := range m.GetTracks() {
-		c.Tracks = append(c.Tracks, deviceplayback.QueueTrack{TrackID: t.GetTrackId(), Copies: t.GetCopies()})
+	c, err := queueCommand(m)
+	if err != nil {
+		return nil, devicePlaybackError(err)
 	}
-	q, err := s.devices.UpdateQueue(ctx, owner, m.GetDeviceId(), m.GetExpectedRevision(), m.GetRequestId(), c)
+	id, err := s.target(owner, m.GetDeviceId(), m.GetTarget())
+	if err != nil {
+		return nil, devicePlaybackError(err)
+	}
+	q, err := s.devices.UpdateQueue(ctx, owner, id, m.GetExpectedRevision(), m.GetRequestId(), c)
 	if err != nil {
 		return nil, devicePlaybackError(err)
 	}

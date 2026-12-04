@@ -7,6 +7,7 @@ option go_package = "github.com/prayujt/wavelength/gen/wavelength/v1;wavelengthv
 // DevicePlaybackService controls configured remote speakers, not the local app player.
 service DevicePlaybackService {
   rpc ListPlaybackDevices(ListPlaybackDevicesRequest) returns (ListPlaybackDevicesResponse);
+  rpc ListPlaybackRooms(ListPlaybackRoomsRequest) returns (ListPlaybackRoomsResponse);
   rpc PlayOnDevice(PlayOnDeviceRequest) returns (PlayOnDeviceResponse);
   rpc GetDeviceQueue(GetDeviceQueueRequest) returns (DeviceQueue);
   rpc UpdateDeviceQueue(UpdateDeviceQueueRequest) returns (DeviceQueue);
@@ -25,11 +26,36 @@ message ListPlaybackDevicesResponse {
   repeated PlaybackDevice devices = 1;
 }
 
+message ListPlaybackRoomsRequest {}
+
+message ListPlaybackRoomsResponse {
+  repeated PlaybackLocation locations = 1;
+}
+
+message PlaybackLocation {
+  string id = 1;
+  string name = 2;
+  repeated PlaybackRoom rooms = 3;
+}
+
+message PlaybackRoom {
+  string id = 1;
+  string name = 2;
+}
+
+// One room or a synchronized set of rooms within one location.
+// Order does not affect identity. Duplicate IDs are invalid.
+message PlaybackTarget {
+  repeated string room_ids = 1;
+}
+
 message PlayOnDeviceRequest {
   string track_id = 1;
+  // Legacy single-room selector. Supply exactly one of device_id or target.
   string device_id = 2;
   // Use the same request ID only when retrying the same selection.
   string request_id = 3;
+  PlaybackTarget target = 4;
 }
 
 message PlayOnDeviceResponse {
@@ -41,6 +67,7 @@ message PlayOnDeviceResponse {
 
 message GetDeviceQueueRequest {
   string device_id = 1;
+  PlaybackTarget target = 2;
 }
 
 message DeviceQueueTrack {
@@ -83,4 +110,64 @@ message UpdateDeviceQueueRequest {
   string before_item_id = 7;
   string repeat_mode = 8;
   int64 position_ms = 9;
+  PlaybackTarget target = 10;
+  // Preferred structured form; do not also send the legacy action fields.
+  PlaybackQueueOperation operation = 11;
 }
+
+message PlaybackQueueOperation {
+  oneof command {
+    PlaceQueueTracks place = 1;
+    MoveQueueItem move = 2;
+    RemoveQueueItem remove = 3;
+    SetQueueRepeat repeat = 4;
+    ClearPendingQueue clear = 5;
+    QueueTransport transport = 6;
+    SeekQueue seek = 7;
+  }
+}
+
+message PlaceQueueTracks {
+  enum Placement {
+    PLACEMENT_UNSPECIFIED = 0;
+    PLACEMENT_END = 1;
+    PLACEMENT_NEXT = 2;
+    PLACEMENT_REPLACE_PENDING = 3;
+  }
+  Placement placement = 1;
+  repeated DeviceQueueTrack tracks = 2;
+}
+
+message MoveQueueItem {
+  string item_id = 1;
+  // Empty moves the pending item to the end.
+  string before_item_id = 2;
+}
+
+message RemoveQueueItem { string item_id = 1; }
+
+message SetQueueRepeat {
+  enum Mode {
+    MODE_UNSPECIFIED = 0;
+    MODE_OFF = 1;
+    MODE_ONE = 2;
+    MODE_ALL = 3;
+  }
+  Mode mode = 1;
+}
+
+message ClearPendingQueue {}
+
+message QueueTransport {
+  enum Action {
+    ACTION_UNSPECIFIED = 0;
+    ACTION_START = 1;
+    ACTION_PAUSE = 2;
+    ACTION_RESUME = 3;
+    ACTION_SKIP = 4;
+    ACTION_STOP = 5;
+  }
+  Action action = 1;
+}
+
+message SeekQueue { int64 position_ms = 1; }

@@ -2,15 +2,15 @@
 // @generated from file wavelength/v1/deviceplayback.proto (package wavelength.v1, syntax proto3)
 /* eslint-disable */
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file wavelength/v1/deviceplayback.proto.
  */
 export const file_wavelength_v1_deviceplayback: GenFile = /*@__PURE__*/
-  fileDesc("CiJ3YXZlbGVuZ3RoL3YxL2RldmljZXBsYXliYWNrLnByb3RvEg13YXZlbGVuZ3RoLnYxIhwKGkxpc3RQbGF5YmFja0RldmljZXNSZXF1ZXN0IlYKDlBsYXliYWNrRGV2aWNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEwoLbG9jYXRpb25faWQYAyABKAkSFQoNbG9jYXRpb25fbmFtZRgEIAEoCSJNChtMaXN0UGxheWJhY2tEZXZpY2VzUmVzcG9uc2USLgoHZGV2aWNlcxgBIAMoCzIdLndhdmVsZW5ndGgudjEuUGxheWJhY2tEZXZpY2UiTgoTUGxheU9uRGV2aWNlUmVxdWVzdBIQCgh0cmFja19pZBgBIAEoCRIRCglkZXZpY2VfaWQYAiABKAkSEgoKcmVxdWVzdF9pZBgDIAEoCSI6ChRQbGF5T25EZXZpY2VSZXNwb25zZRIOCgZzdGF0dXMYASABKAkSEgoKc2Vzc2lvbl9pZBgCIAEoCSIqChVHZXREZXZpY2VRdWV1ZVJlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJIjQKEERldmljZVF1ZXVlVHJhY2sSEAoIdHJhY2tfaWQYASABKAkSDgoGY29waWVzGAIgASgFIk4KD0RldmljZVF1ZXVlSXRlbRIKCgJpZBgBIAEoCRIQCgh0cmFja19pZBgCIAEoCRINCgV0aXRsZRgDIAEoCRIOCgZhcnRpc3QYBCABKAkiygEKC0RldmljZVF1ZXVlEhEKCWRldmljZV9pZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoCRINCgVzdGF0ZRgDIAEoCRITCgtyZXBlYXRfbW9kZRgEIAEoCRItCgVpdGVtcxgFIAMoCzIeLndhdmVsZW5ndGgudjEuRGV2aWNlUXVldWVJdGVtEhcKD2N1cnJlbnRfaXRlbV9pZBgGIAEoCRITCgtwb3NpdGlvbl9tcxgHIAEoAxIVCg1zdGF0dXNfcmVhc29uGAggASgJIvABChhVcGRhdGVEZXZpY2VRdWV1ZVJlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJEhkKEWV4cGVjdGVkX3JldmlzaW9uGAIgASgJEhIKCnJlcXVlc3RfaWQYAyABKAkSDgoGYWN0aW9uGAQgASgJEi8KBnRyYWNrcxgFIAMoCzIfLndhdmVsZW5ndGgudjEuRGV2aWNlUXVldWVUcmFjaxIPCgdpdGVtX2lkGAYgASgJEhYKDmJlZm9yZV9pdGVtX2lkGAcgASgJEhMKC3JlcGVhdF9tb2RlGAggASgJEhMKC3Bvc2l0aW9uX21zGAkgASgDMowDChVEZXZpY2VQbGF5YmFja1NlcnZpY2USbAoTTGlzdFBsYXliYWNrRGV2aWNlcxIpLndhdmVsZW5ndGgudjEuTGlzdFBsYXliYWNrRGV2aWNlc1JlcXVlc3QaKi53YXZlbGVuZ3RoLnYxLkxpc3RQbGF5YmFja0RldmljZXNSZXNwb25zZRJXCgxQbGF5T25EZXZpY2USIi53YXZlbGVuZ3RoLnYxLlBsYXlPbkRldmljZVJlcXVlc3QaIy53YXZlbGVuZ3RoLnYxLlBsYXlPbkRldmljZVJlc3BvbnNlElIKDkdldERldmljZVF1ZXVlEiQud2F2ZWxlbmd0aC52MS5HZXREZXZpY2VRdWV1ZVJlcXVlc3QaGi53YXZlbGVuZ3RoLnYxLkRldmljZVF1ZXVlElgKEVVwZGF0ZURldmljZVF1ZXVlEicud2F2ZWxlbmd0aC52MS5VcGRhdGVEZXZpY2VRdWV1ZVJlcXVlc3QaGi53YXZlbGVuZ3RoLnYxLkRldmljZVF1ZXVlQj5aPGdpdGh1Yi5jb20vcHJheXVqdC93YXZlbGVuZ3RoL2dlbi93YXZlbGVuZ3RoL3YxO3dhdmVsZW5ndGh2MWIGcHJvdG8z");
+  fileDesc("CiJ3YXZlbGVuZ3RoL3YxL2RldmljZXBsYXliYWNrLnByb3RvEg13YXZlbGVuZ3RoLnYxIhwKGkxpc3RQbGF5YmFja0RldmljZXNSZXF1ZXN0IlYKDlBsYXliYWNrRGV2aWNlEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEwoLbG9jYXRpb25faWQYAyABKAkSFQoNbG9jYXRpb25fbmFtZRgEIAEoCSJNChtMaXN0UGxheWJhY2tEZXZpY2VzUmVzcG9uc2USLgoHZGV2aWNlcxgBIAMoCzIdLndhdmVsZW5ndGgudjEuUGxheWJhY2tEZXZpY2UiGgoYTGlzdFBsYXliYWNrUm9vbXNSZXF1ZXN0Ik8KGUxpc3RQbGF5YmFja1Jvb21zUmVzcG9uc2USMgoJbG9jYXRpb25zGAEgAygLMh8ud2F2ZWxlbmd0aC52MS5QbGF5YmFja0xvY2F0aW9uIlgKEFBsYXliYWNrTG9jYXRpb24SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIqCgVyb29tcxgDIAMoCzIbLndhdmVsZW5ndGgudjEuUGxheWJhY2tSb29tIigKDFBsYXliYWNrUm9vbRIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJIiIKDlBsYXliYWNrVGFyZ2V0EhAKCHJvb21faWRzGAEgAygJIn0KE1BsYXlPbkRldmljZVJlcXVlc3QSEAoIdHJhY2tfaWQYASABKAkSEQoJZGV2aWNlX2lkGAIgASgJEhIKCnJlcXVlc3RfaWQYAyABKAkSLQoGdGFyZ2V0GAQgASgLMh0ud2F2ZWxlbmd0aC52MS5QbGF5YmFja1RhcmdldCI6ChRQbGF5T25EZXZpY2VSZXNwb25zZRIOCgZzdGF0dXMYASABKAkSEgoKc2Vzc2lvbl9pZBgCIAEoCSJZChVHZXREZXZpY2VRdWV1ZVJlcXVlc3QSEQoJZGV2aWNlX2lkGAEgASgJEi0KBnRhcmdldBgCIAEoCzIdLndhdmVsZW5ndGgudjEuUGxheWJhY2tUYXJnZXQiNAoQRGV2aWNlUXVldWVUcmFjaxIQCgh0cmFja19pZBgBIAEoCRIOCgZjb3BpZXMYAiABKAUiTgoPRGV2aWNlUXVldWVJdGVtEgoKAmlkGAEgASgJEhAKCHRyYWNrX2lkGAIgASgJEg0KBXRpdGxlGAMgASgJEg4KBmFydGlzdBgEIAEoCSLKAQoLRGV2aWNlUXVldWUSEQoJZGV2aWNlX2lkGAEgASgJEhAKCHJldmlzaW9uGAIgASgJEg0KBXN0YXRlGAMgASgJEhMKC3JlcGVhdF9tb2RlGAQgASgJEi0KBWl0ZW1zGAUgAygLMh4ud2F2ZWxlbmd0aC52MS5EZXZpY2VRdWV1ZUl0ZW0SFwoPY3VycmVudF9pdGVtX2lkGAYgASgJEhMKC3Bvc2l0aW9uX21zGAcgASgDEhUKDXN0YXR1c19yZWFzb24YCCABKAki2QIKGFVwZGF0ZURldmljZVF1ZXVlUmVxdWVzdBIRCglkZXZpY2VfaWQYASABKAkSGQoRZXhwZWN0ZWRfcmV2aXNpb24YAiABKAkSEgoKcmVxdWVzdF9pZBgDIAEoCRIOCgZhY3Rpb24YBCABKAkSLwoGdHJhY2tzGAUgAygLMh8ud2F2ZWxlbmd0aC52MS5EZXZpY2VRdWV1ZVRyYWNrEg8KB2l0ZW1faWQYBiABKAkSFgoOYmVmb3JlX2l0ZW1faWQYByABKAkSEwoLcmVwZWF0X21vZGUYCCABKAkSEwoLcG9zaXRpb25fbXMYCSABKAMSLQoGdGFyZ2V0GAogASgLMh0ud2F2ZWxlbmd0aC52MS5QbGF5YmFja1RhcmdldBI4CglvcGVyYXRpb24YCyABKAsyJS53YXZlbGVuZ3RoLnYxLlBsYXliYWNrUXVldWVPcGVyYXRpb24i9wIKFlBsYXliYWNrUXVldWVPcGVyYXRpb24SMAoFcGxhY2UYASABKAsyHy53YXZlbGVuZ3RoLnYxLlBsYWNlUXVldWVUcmFja3NIABIsCgRtb3ZlGAIgASgLMhwud2F2ZWxlbmd0aC52MS5Nb3ZlUXVldWVJdGVtSAASMAoGcmVtb3ZlGAMgASgLMh4ud2F2ZWxlbmd0aC52MS5SZW1vdmVRdWV1ZUl0ZW1IABIvCgZyZXBlYXQYBCABKAsyHS53YXZlbGVuZ3RoLnYxLlNldFF1ZXVlUmVwZWF0SAASMQoFY2xlYXIYBSABKAsyIC53YXZlbGVuZ3RoLnYxLkNsZWFyUGVuZGluZ1F1ZXVlSAASMgoJdHJhbnNwb3J0GAYgASgLMh0ud2F2ZWxlbmd0aC52MS5RdWV1ZVRyYW5zcG9ydEgAEigKBHNlZWsYByABKAsyGC53YXZlbGVuZ3RoLnYxLlNlZWtRdWV1ZUgAQgkKB2NvbW1hbmQi7wEKEFBsYWNlUXVldWVUcmFja3MSPAoJcGxhY2VtZW50GAEgASgOMikud2F2ZWxlbmd0aC52MS5QbGFjZVF1ZXVlVHJhY2tzLlBsYWNlbWVudBIvCgZ0cmFja3MYAiADKAsyHy53YXZlbGVuZ3RoLnYxLkRldmljZVF1ZXVlVHJhY2sibAoJUGxhY2VtZW50EhkKFVBMQUNFTUVOVF9VTlNQRUNJRklFRBAAEhEKDVBMQUNFTUVOVF9FTkQQARISCg5QTEFDRU1FTlRfTkVYVBACEh0KGVBMQUNFTUVOVF9SRVBMQUNFX1BFTkRJTkcQAyI4Cg1Nb3ZlUXVldWVJdGVtEg8KB2l0ZW1faWQYASABKAkSFgoOYmVmb3JlX2l0ZW1faWQYAiABKAkiIgoPUmVtb3ZlUXVldWVJdGVtEg8KB2l0ZW1faWQYASABKAkiigEKDlNldFF1ZXVlUmVwZWF0EjAKBG1vZGUYASABKA4yIi53YXZlbGVuZ3RoLnYxLlNldFF1ZXVlUmVwZWF0Lk1vZGUiRgoETW9kZRIUChBNT0RFX1VOU1BFQ0lGSUVEEAASDAoITU9ERV9PRkYQARIMCghNT0RFX09ORRACEgwKCE1PREVfQUxMEAMiEwoRQ2xlYXJQZW5kaW5nUXVldWUiwQEKDlF1ZXVlVHJhbnNwb3J0EjQKBmFjdGlvbhgBIAEoDjIkLndhdmVsZW5ndGgudjEuUXVldWVUcmFuc3BvcnQuQWN0aW9uInkKBkFjdGlvbhIWChJBQ1RJT05fVU5TUEVDSUZJRUQQABIQCgxBQ1RJT05fU1RBUlQQARIQCgxBQ1RJT05fUEFVU0UQAhIRCg1BQ1RJT05fUkVTVU1FEAMSDwoLQUNUSU9OX1NLSVAQBBIPCgtBQ1RJT05fU1RPUBAFIiAKCVNlZWtRdWV1ZRITCgtwb3NpdGlvbl9tcxgBIAEoAzL0AwoVRGV2aWNlUGxheWJhY2tTZXJ2aWNlEmwKE0xpc3RQbGF5YmFja0RldmljZXMSKS53YXZlbGVuZ3RoLnYxLkxpc3RQbGF5YmFja0RldmljZXNSZXF1ZXN0Gioud2F2ZWxlbmd0aC52MS5MaXN0UGxheWJhY2tEZXZpY2VzUmVzcG9uc2USZgoRTGlzdFBsYXliYWNrUm9vbXMSJy53YXZlbGVuZ3RoLnYxLkxpc3RQbGF5YmFja1Jvb21zUmVxdWVzdBooLndhdmVsZW5ndGgudjEuTGlzdFBsYXliYWNrUm9vbXNSZXNwb25zZRJXCgxQbGF5T25EZXZpY2USIi53YXZlbGVuZ3RoLnYxLlBsYXlPbkRldmljZVJlcXVlc3QaIy53YXZlbGVuZ3RoLnYxLlBsYXlPbkRldmljZVJlc3BvbnNlElIKDkdldERldmljZVF1ZXVlEiQud2F2ZWxlbmd0aC52MS5HZXREZXZpY2VRdWV1ZVJlcXVlc3QaGi53YXZlbGVuZ3RoLnYxLkRldmljZVF1ZXVlElgKEVVwZGF0ZURldmljZVF1ZXVlEicud2F2ZWxlbmd0aC52MS5VcGRhdGVEZXZpY2VRdWV1ZVJlcXVlc3QaGi53YXZlbGVuZ3RoLnYxLkRldmljZVF1ZXVlQj5aPGdpdGh1Yi5jb20vcHJheXVqdC93YXZlbGVuZ3RoL2dlbi93YXZlbGVuZ3RoL3YxO3dhdmVsZW5ndGh2MWIGcHJvdG8z");
 
 /**
  * @generated from message wavelength.v1.ListPlaybackDevicesRequest
@@ -75,6 +75,105 @@ export const ListPlaybackDevicesResponseSchema: GenMessage<ListPlaybackDevicesRe
   messageDesc(file_wavelength_v1_deviceplayback, 2);
 
 /**
+ * @generated from message wavelength.v1.ListPlaybackRoomsRequest
+ */
+export type ListPlaybackRoomsRequest = Message<"wavelength.v1.ListPlaybackRoomsRequest"> & {
+};
+
+/**
+ * Describes the message wavelength.v1.ListPlaybackRoomsRequest.
+ * Use `create(ListPlaybackRoomsRequestSchema)` to create a new message.
+ */
+export const ListPlaybackRoomsRequestSchema: GenMessage<ListPlaybackRoomsRequest> = /*@__PURE__*/
+  messageDesc(file_wavelength_v1_deviceplayback, 3);
+
+/**
+ * @generated from message wavelength.v1.ListPlaybackRoomsResponse
+ */
+export type ListPlaybackRoomsResponse = Message<"wavelength.v1.ListPlaybackRoomsResponse"> & {
+  /**
+   * @generated from field: repeated wavelength.v1.PlaybackLocation locations = 1;
+   */
+  locations: PlaybackLocation[];
+};
+
+/**
+ * Describes the message wavelength.v1.ListPlaybackRoomsResponse.
+ * Use `create(ListPlaybackRoomsResponseSchema)` to create a new message.
+ */
+export const ListPlaybackRoomsResponseSchema: GenMessage<ListPlaybackRoomsResponse> = /*@__PURE__*/
+  messageDesc(file_wavelength_v1_deviceplayback, 4);
+
+/**
+ * @generated from message wavelength.v1.PlaybackLocation
+ */
+export type PlaybackLocation = Message<"wavelength.v1.PlaybackLocation"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * @generated from field: repeated wavelength.v1.PlaybackRoom rooms = 3;
+   */
+  rooms: PlaybackRoom[];
+};
+
+/**
+ * Describes the message wavelength.v1.PlaybackLocation.
+ * Use `create(PlaybackLocationSchema)` to create a new message.
+ */
+export const PlaybackLocationSchema: GenMessage<PlaybackLocation> = /*@__PURE__*/
+  messageDesc(file_wavelength_v1_deviceplayback, 5);
+
+/**
+ * @generated from message wavelength.v1.PlaybackRoom
+ */
+export type PlaybackRoom = Message<"wavelength.v1.PlaybackRoom"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message wavelength.v1.PlaybackRoom.
+ * Use `create(PlaybackRoomSchema)` to create a new message.
+ */
+export const PlaybackRoomSchema: GenMessage<PlaybackRoom> = /*@__PURE__*/
+  messageDesc(file_wavelength_v1_deviceplayback, 6);
+
+/**
+ * One room or a synchronized set of rooms within one location.
+ * Order does not affect identity. Duplicate IDs are invalid.
+ *
+ * @generated from message wavelength.v1.PlaybackTarget
+ */
+export type PlaybackTarget = Message<"wavelength.v1.PlaybackTarget"> & {
+  /**
+   * @generated from field: repeated string room_ids = 1;
+   */
+  roomIds: string[];
+};
+
+/**
+ * Describes the message wavelength.v1.PlaybackTarget.
+ * Use `create(PlaybackTargetSchema)` to create a new message.
+ */
+export const PlaybackTargetSchema: GenMessage<PlaybackTarget> = /*@__PURE__*/
+  messageDesc(file_wavelength_v1_deviceplayback, 7);
+
+/**
  * @generated from message wavelength.v1.PlayOnDeviceRequest
  */
 export type PlayOnDeviceRequest = Message<"wavelength.v1.PlayOnDeviceRequest"> & {
@@ -84,6 +183,8 @@ export type PlayOnDeviceRequest = Message<"wavelength.v1.PlayOnDeviceRequest"> &
   trackId: string;
 
   /**
+   * Legacy single-room selector. Supply exactly one of device_id or target.
+   *
    * @generated from field: string device_id = 2;
    */
   deviceId: string;
@@ -94,6 +195,11 @@ export type PlayOnDeviceRequest = Message<"wavelength.v1.PlayOnDeviceRequest"> &
    * @generated from field: string request_id = 3;
    */
   requestId: string;
+
+  /**
+   * @generated from field: wavelength.v1.PlaybackTarget target = 4;
+   */
+  target?: PlaybackTarget | undefined;
 };
 
 /**
@@ -101,7 +207,7 @@ export type PlayOnDeviceRequest = Message<"wavelength.v1.PlayOnDeviceRequest"> &
  * Use `create(PlayOnDeviceRequestSchema)` to create a new message.
  */
 export const PlayOnDeviceRequestSchema: GenMessage<PlayOnDeviceRequest> = /*@__PURE__*/
-  messageDesc(file_wavelength_v1_deviceplayback, 3);
+  messageDesc(file_wavelength_v1_deviceplayback, 8);
 
 /**
  * @generated from message wavelength.v1.PlayOnDeviceResponse
@@ -127,7 +233,7 @@ export type PlayOnDeviceResponse = Message<"wavelength.v1.PlayOnDeviceResponse">
  * Use `create(PlayOnDeviceResponseSchema)` to create a new message.
  */
 export const PlayOnDeviceResponseSchema: GenMessage<PlayOnDeviceResponse> = /*@__PURE__*/
-  messageDesc(file_wavelength_v1_deviceplayback, 4);
+  messageDesc(file_wavelength_v1_deviceplayback, 9);
 
 /**
  * @generated from message wavelength.v1.GetDeviceQueueRequest
@@ -137,6 +243,11 @@ export type GetDeviceQueueRequest = Message<"wavelength.v1.GetDeviceQueueRequest
    * @generated from field: string device_id = 1;
    */
   deviceId: string;
+
+  /**
+   * @generated from field: wavelength.v1.PlaybackTarget target = 2;
+   */
+  target?: PlaybackTarget | undefined;
 };
 
 /**
@@ -144,7 +255,7 @@ export type GetDeviceQueueRequest = Message<"wavelength.v1.GetDeviceQueueRequest
  * Use `create(GetDeviceQueueRequestSchema)` to create a new message.
  */
 export const GetDeviceQueueRequestSchema: GenMessage<GetDeviceQueueRequest> = /*@__PURE__*/
-  messageDesc(file_wavelength_v1_deviceplayback, 5);
+  messageDesc(file_wavelength_v1_deviceplayback, 10);
 
 /**
  * @generated from message wavelength.v1.DeviceQueueTrack
@@ -168,7 +279,7 @@ export type DeviceQueueTrack = Message<"wavelength.v1.DeviceQueueTrack"> & {
  * Use `create(DeviceQueueTrackSchema)` to create a new message.
  */
 export const DeviceQueueTrackSchema: GenMessage<DeviceQueueTrack> = /*@__PURE__*/
-  messageDesc(file_wavelength_v1_deviceplayback, 6);
+  messageDesc(file_wavelength_v1_deviceplayback, 11);
 
 /**
  * @generated from message wavelength.v1.DeviceQueueItem
@@ -200,7 +311,7 @@ export type DeviceQueueItem = Message<"wavelength.v1.DeviceQueueItem"> & {
  * Use `create(DeviceQueueItemSchema)` to create a new message.
  */
 export const DeviceQueueItemSchema: GenMessage<DeviceQueueItem> = /*@__PURE__*/
-  messageDesc(file_wavelength_v1_deviceplayback, 7);
+  messageDesc(file_wavelength_v1_deviceplayback, 12);
 
 /**
  * Only describes this authenticated listener's queue, never another listener's activity.
@@ -256,7 +367,7 @@ export type DeviceQueue = Message<"wavelength.v1.DeviceQueue"> & {
  * Use `create(DeviceQueueSchema)` to create a new message.
  */
 export const DeviceQueueSchema: GenMessage<DeviceQueue> = /*@__PURE__*/
-  messageDesc(file_wavelength_v1_deviceplayback, 8);
+  messageDesc(file_wavelength_v1_deviceplayback, 13);
 
 /**
  * @generated from message wavelength.v1.UpdateDeviceQueueRequest
@@ -313,6 +424,18 @@ export type UpdateDeviceQueueRequest = Message<"wavelength.v1.UpdateDeviceQueueR
    * @generated from field: int64 position_ms = 9;
    */
   positionMs: bigint;
+
+  /**
+   * @generated from field: wavelength.v1.PlaybackTarget target = 10;
+   */
+  target?: PlaybackTarget | undefined;
+
+  /**
+   * Preferred structured form; do not also send the legacy action fields.
+   *
+   * @generated from field: wavelength.v1.PlaybackQueueOperation operation = 11;
+   */
+  operation?: PlaybackQueueOperation | undefined;
 };
 
 /**
@@ -320,7 +443,296 @@ export type UpdateDeviceQueueRequest = Message<"wavelength.v1.UpdateDeviceQueueR
  * Use `create(UpdateDeviceQueueRequestSchema)` to create a new message.
  */
 export const UpdateDeviceQueueRequestSchema: GenMessage<UpdateDeviceQueueRequest> = /*@__PURE__*/
-  messageDesc(file_wavelength_v1_deviceplayback, 9);
+  messageDesc(file_wavelength_v1_deviceplayback, 14);
+
+/**
+ * @generated from message wavelength.v1.PlaybackQueueOperation
+ */
+export type PlaybackQueueOperation = Message<"wavelength.v1.PlaybackQueueOperation"> & {
+  /**
+   * @generated from oneof wavelength.v1.PlaybackQueueOperation.command
+   */
+  command: {
+    /**
+     * @generated from field: wavelength.v1.PlaceQueueTracks place = 1;
+     */
+    value: PlaceQueueTracks;
+    case: "place";
+  } | {
+    /**
+     * @generated from field: wavelength.v1.MoveQueueItem move = 2;
+     */
+    value: MoveQueueItem;
+    case: "move";
+  } | {
+    /**
+     * @generated from field: wavelength.v1.RemoveQueueItem remove = 3;
+     */
+    value: RemoveQueueItem;
+    case: "remove";
+  } | {
+    /**
+     * @generated from field: wavelength.v1.SetQueueRepeat repeat = 4;
+     */
+    value: SetQueueRepeat;
+    case: "repeat";
+  } | {
+    /**
+     * @generated from field: wavelength.v1.ClearPendingQueue clear = 5;
+     */
+    value: ClearPendingQueue;
+    case: "clear";
+  } | {
+    /**
+     * @generated from field: wavelength.v1.QueueTransport transport = 6;
+     */
+    value: QueueTransport;
+    case: "transport";
+  } | {
+    /**
+     * @generated from field: wavelength.v1.SeekQueue seek = 7;
+     */
+    value: SeekQueue;
+    case: "seek";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message wavelength.v1.PlaybackQueueOperation.
+ * Use `create(PlaybackQueueOperationSchema)` to create a new message.
+ */
+export const PlaybackQueueOperationSchema: GenMessage<PlaybackQueueOperation> = /*@__PURE__*/
+  messageDesc(file_wavelength_v1_deviceplayback, 15);
+
+/**
+ * @generated from message wavelength.v1.PlaceQueueTracks
+ */
+export type PlaceQueueTracks = Message<"wavelength.v1.PlaceQueueTracks"> & {
+  /**
+   * @generated from field: wavelength.v1.PlaceQueueTracks.Placement placement = 1;
+   */
+  placement: PlaceQueueTracks_Placement;
+
+  /**
+   * @generated from field: repeated wavelength.v1.DeviceQueueTrack tracks = 2;
+   */
+  tracks: DeviceQueueTrack[];
+};
+
+/**
+ * Describes the message wavelength.v1.PlaceQueueTracks.
+ * Use `create(PlaceQueueTracksSchema)` to create a new message.
+ */
+export const PlaceQueueTracksSchema: GenMessage<PlaceQueueTracks> = /*@__PURE__*/
+  messageDesc(file_wavelength_v1_deviceplayback, 16);
+
+/**
+ * @generated from enum wavelength.v1.PlaceQueueTracks.Placement
+ */
+export enum PlaceQueueTracks_Placement {
+  /**
+   * @generated from enum value: PLACEMENT_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: PLACEMENT_END = 1;
+   */
+  END = 1,
+
+  /**
+   * @generated from enum value: PLACEMENT_NEXT = 2;
+   */
+  NEXT = 2,
+
+  /**
+   * @generated from enum value: PLACEMENT_REPLACE_PENDING = 3;
+   */
+  REPLACE_PENDING = 3,
+}
+
+/**
+ * Describes the enum wavelength.v1.PlaceQueueTracks.Placement.
+ */
+export const PlaceQueueTracks_PlacementSchema: GenEnum<PlaceQueueTracks_Placement> = /*@__PURE__*/
+  enumDesc(file_wavelength_v1_deviceplayback, 16, 0);
+
+/**
+ * @generated from message wavelength.v1.MoveQueueItem
+ */
+export type MoveQueueItem = Message<"wavelength.v1.MoveQueueItem"> & {
+  /**
+   * @generated from field: string item_id = 1;
+   */
+  itemId: string;
+
+  /**
+   * Empty moves the pending item to the end.
+   *
+   * @generated from field: string before_item_id = 2;
+   */
+  beforeItemId: string;
+};
+
+/**
+ * Describes the message wavelength.v1.MoveQueueItem.
+ * Use `create(MoveQueueItemSchema)` to create a new message.
+ */
+export const MoveQueueItemSchema: GenMessage<MoveQueueItem> = /*@__PURE__*/
+  messageDesc(file_wavelength_v1_deviceplayback, 17);
+
+/**
+ * @generated from message wavelength.v1.RemoveQueueItem
+ */
+export type RemoveQueueItem = Message<"wavelength.v1.RemoveQueueItem"> & {
+  /**
+   * @generated from field: string item_id = 1;
+   */
+  itemId: string;
+};
+
+/**
+ * Describes the message wavelength.v1.RemoveQueueItem.
+ * Use `create(RemoveQueueItemSchema)` to create a new message.
+ */
+export const RemoveQueueItemSchema: GenMessage<RemoveQueueItem> = /*@__PURE__*/
+  messageDesc(file_wavelength_v1_deviceplayback, 18);
+
+/**
+ * @generated from message wavelength.v1.SetQueueRepeat
+ */
+export type SetQueueRepeat = Message<"wavelength.v1.SetQueueRepeat"> & {
+  /**
+   * @generated from field: wavelength.v1.SetQueueRepeat.Mode mode = 1;
+   */
+  mode: SetQueueRepeat_Mode;
+};
+
+/**
+ * Describes the message wavelength.v1.SetQueueRepeat.
+ * Use `create(SetQueueRepeatSchema)` to create a new message.
+ */
+export const SetQueueRepeatSchema: GenMessage<SetQueueRepeat> = /*@__PURE__*/
+  messageDesc(file_wavelength_v1_deviceplayback, 19);
+
+/**
+ * @generated from enum wavelength.v1.SetQueueRepeat.Mode
+ */
+export enum SetQueueRepeat_Mode {
+  /**
+   * @generated from enum value: MODE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: MODE_OFF = 1;
+   */
+  OFF = 1,
+
+  /**
+   * @generated from enum value: MODE_ONE = 2;
+   */
+  ONE = 2,
+
+  /**
+   * @generated from enum value: MODE_ALL = 3;
+   */
+  ALL = 3,
+}
+
+/**
+ * Describes the enum wavelength.v1.SetQueueRepeat.Mode.
+ */
+export const SetQueueRepeat_ModeSchema: GenEnum<SetQueueRepeat_Mode> = /*@__PURE__*/
+  enumDesc(file_wavelength_v1_deviceplayback, 19, 0);
+
+/**
+ * @generated from message wavelength.v1.ClearPendingQueue
+ */
+export type ClearPendingQueue = Message<"wavelength.v1.ClearPendingQueue"> & {
+};
+
+/**
+ * Describes the message wavelength.v1.ClearPendingQueue.
+ * Use `create(ClearPendingQueueSchema)` to create a new message.
+ */
+export const ClearPendingQueueSchema: GenMessage<ClearPendingQueue> = /*@__PURE__*/
+  messageDesc(file_wavelength_v1_deviceplayback, 20);
+
+/**
+ * @generated from message wavelength.v1.QueueTransport
+ */
+export type QueueTransport = Message<"wavelength.v1.QueueTransport"> & {
+  /**
+   * @generated from field: wavelength.v1.QueueTransport.Action action = 1;
+   */
+  action: QueueTransport_Action;
+};
+
+/**
+ * Describes the message wavelength.v1.QueueTransport.
+ * Use `create(QueueTransportSchema)` to create a new message.
+ */
+export const QueueTransportSchema: GenMessage<QueueTransport> = /*@__PURE__*/
+  messageDesc(file_wavelength_v1_deviceplayback, 21);
+
+/**
+ * @generated from enum wavelength.v1.QueueTransport.Action
+ */
+export enum QueueTransport_Action {
+  /**
+   * @generated from enum value: ACTION_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: ACTION_START = 1;
+   */
+  START = 1,
+
+  /**
+   * @generated from enum value: ACTION_PAUSE = 2;
+   */
+  PAUSE = 2,
+
+  /**
+   * @generated from enum value: ACTION_RESUME = 3;
+   */
+  RESUME = 3,
+
+  /**
+   * @generated from enum value: ACTION_SKIP = 4;
+   */
+  SKIP = 4,
+
+  /**
+   * @generated from enum value: ACTION_STOP = 5;
+   */
+  STOP = 5,
+}
+
+/**
+ * Describes the enum wavelength.v1.QueueTransport.Action.
+ */
+export const QueueTransport_ActionSchema: GenEnum<QueueTransport_Action> = /*@__PURE__*/
+  enumDesc(file_wavelength_v1_deviceplayback, 21, 0);
+
+/**
+ * @generated from message wavelength.v1.SeekQueue
+ */
+export type SeekQueue = Message<"wavelength.v1.SeekQueue"> & {
+  /**
+   * @generated from field: int64 position_ms = 1;
+   */
+  positionMs: bigint;
+};
+
+/**
+ * Describes the message wavelength.v1.SeekQueue.
+ * Use `create(SeekQueueSchema)` to create a new message.
+ */
+export const SeekQueueSchema: GenMessage<SeekQueue> = /*@__PURE__*/
+  messageDesc(file_wavelength_v1_deviceplayback, 22);
 
 /**
  * DevicePlaybackService controls configured remote speakers, not the local app player.
@@ -335,6 +747,14 @@ export const DevicePlaybackService: GenService<{
     methodKind: "unary";
     input: typeof ListPlaybackDevicesRequestSchema;
     output: typeof ListPlaybackDevicesResponseSchema;
+  },
+  /**
+   * @generated from rpc wavelength.v1.DevicePlaybackService.ListPlaybackRooms
+   */
+  listPlaybackRooms: {
+    methodKind: "unary";
+    input: typeof ListPlaybackRoomsRequestSchema;
+    output: typeof ListPlaybackRoomsResponseSchema;
   },
   /**
    * @generated from rpc wavelength.v1.DevicePlaybackService.PlayOnDevice

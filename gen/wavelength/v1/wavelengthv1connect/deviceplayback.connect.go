@@ -36,6 +36,9 @@ const (
 	// DevicePlaybackServiceListPlaybackDevicesProcedure is the fully-qualified name of the
 	// DevicePlaybackService's ListPlaybackDevices RPC.
 	DevicePlaybackServiceListPlaybackDevicesProcedure = "/wavelength.v1.DevicePlaybackService/ListPlaybackDevices"
+	// DevicePlaybackServiceListPlaybackRoomsProcedure is the fully-qualified name of the
+	// DevicePlaybackService's ListPlaybackRooms RPC.
+	DevicePlaybackServiceListPlaybackRoomsProcedure = "/wavelength.v1.DevicePlaybackService/ListPlaybackRooms"
 	// DevicePlaybackServicePlayOnDeviceProcedure is the fully-qualified name of the
 	// DevicePlaybackService's PlayOnDevice RPC.
 	DevicePlaybackServicePlayOnDeviceProcedure = "/wavelength.v1.DevicePlaybackService/PlayOnDevice"
@@ -50,6 +53,7 @@ const (
 // DevicePlaybackServiceClient is a client for the wavelength.v1.DevicePlaybackService service.
 type DevicePlaybackServiceClient interface {
 	ListPlaybackDevices(context.Context, *connect.Request[v1.ListPlaybackDevicesRequest]) (*connect.Response[v1.ListPlaybackDevicesResponse], error)
+	ListPlaybackRooms(context.Context, *connect.Request[v1.ListPlaybackRoomsRequest]) (*connect.Response[v1.ListPlaybackRoomsResponse], error)
 	PlayOnDevice(context.Context, *connect.Request[v1.PlayOnDeviceRequest]) (*connect.Response[v1.PlayOnDeviceResponse], error)
 	GetDeviceQueue(context.Context, *connect.Request[v1.GetDeviceQueueRequest]) (*connect.Response[v1.DeviceQueue], error)
 	UpdateDeviceQueue(context.Context, *connect.Request[v1.UpdateDeviceQueueRequest]) (*connect.Response[v1.DeviceQueue], error)
@@ -70,6 +74,12 @@ func NewDevicePlaybackServiceClient(httpClient connect.HTTPClient, baseURL strin
 			httpClient,
 			baseURL+DevicePlaybackServiceListPlaybackDevicesProcedure,
 			connect.WithSchema(devicePlaybackServiceMethods.ByName("ListPlaybackDevices")),
+			connect.WithClientOptions(opts...),
+		),
+		listPlaybackRooms: connect.NewClient[v1.ListPlaybackRoomsRequest, v1.ListPlaybackRoomsResponse](
+			httpClient,
+			baseURL+DevicePlaybackServiceListPlaybackRoomsProcedure,
+			connect.WithSchema(devicePlaybackServiceMethods.ByName("ListPlaybackRooms")),
 			connect.WithClientOptions(opts...),
 		),
 		playOnDevice: connect.NewClient[v1.PlayOnDeviceRequest, v1.PlayOnDeviceResponse](
@@ -96,6 +106,7 @@ func NewDevicePlaybackServiceClient(httpClient connect.HTTPClient, baseURL strin
 // devicePlaybackServiceClient implements DevicePlaybackServiceClient.
 type devicePlaybackServiceClient struct {
 	listPlaybackDevices *connect.Client[v1.ListPlaybackDevicesRequest, v1.ListPlaybackDevicesResponse]
+	listPlaybackRooms   *connect.Client[v1.ListPlaybackRoomsRequest, v1.ListPlaybackRoomsResponse]
 	playOnDevice        *connect.Client[v1.PlayOnDeviceRequest, v1.PlayOnDeviceResponse]
 	getDeviceQueue      *connect.Client[v1.GetDeviceQueueRequest, v1.DeviceQueue]
 	updateDeviceQueue   *connect.Client[v1.UpdateDeviceQueueRequest, v1.DeviceQueue]
@@ -104,6 +115,11 @@ type devicePlaybackServiceClient struct {
 // ListPlaybackDevices calls wavelength.v1.DevicePlaybackService.ListPlaybackDevices.
 func (c *devicePlaybackServiceClient) ListPlaybackDevices(ctx context.Context, req *connect.Request[v1.ListPlaybackDevicesRequest]) (*connect.Response[v1.ListPlaybackDevicesResponse], error) {
 	return c.listPlaybackDevices.CallUnary(ctx, req)
+}
+
+// ListPlaybackRooms calls wavelength.v1.DevicePlaybackService.ListPlaybackRooms.
+func (c *devicePlaybackServiceClient) ListPlaybackRooms(ctx context.Context, req *connect.Request[v1.ListPlaybackRoomsRequest]) (*connect.Response[v1.ListPlaybackRoomsResponse], error) {
+	return c.listPlaybackRooms.CallUnary(ctx, req)
 }
 
 // PlayOnDevice calls wavelength.v1.DevicePlaybackService.PlayOnDevice.
@@ -125,6 +141,7 @@ func (c *devicePlaybackServiceClient) UpdateDeviceQueue(ctx context.Context, req
 // service.
 type DevicePlaybackServiceHandler interface {
 	ListPlaybackDevices(context.Context, *connect.Request[v1.ListPlaybackDevicesRequest]) (*connect.Response[v1.ListPlaybackDevicesResponse], error)
+	ListPlaybackRooms(context.Context, *connect.Request[v1.ListPlaybackRoomsRequest]) (*connect.Response[v1.ListPlaybackRoomsResponse], error)
 	PlayOnDevice(context.Context, *connect.Request[v1.PlayOnDeviceRequest]) (*connect.Response[v1.PlayOnDeviceResponse], error)
 	GetDeviceQueue(context.Context, *connect.Request[v1.GetDeviceQueueRequest]) (*connect.Response[v1.DeviceQueue], error)
 	UpdateDeviceQueue(context.Context, *connect.Request[v1.UpdateDeviceQueueRequest]) (*connect.Response[v1.DeviceQueue], error)
@@ -141,6 +158,12 @@ func NewDevicePlaybackServiceHandler(svc DevicePlaybackServiceHandler, opts ...c
 		DevicePlaybackServiceListPlaybackDevicesProcedure,
 		svc.ListPlaybackDevices,
 		connect.WithSchema(devicePlaybackServiceMethods.ByName("ListPlaybackDevices")),
+		connect.WithHandlerOptions(opts...),
+	)
+	devicePlaybackServiceListPlaybackRoomsHandler := connect.NewUnaryHandler(
+		DevicePlaybackServiceListPlaybackRoomsProcedure,
+		svc.ListPlaybackRooms,
+		connect.WithSchema(devicePlaybackServiceMethods.ByName("ListPlaybackRooms")),
 		connect.WithHandlerOptions(opts...),
 	)
 	devicePlaybackServicePlayOnDeviceHandler := connect.NewUnaryHandler(
@@ -165,6 +188,8 @@ func NewDevicePlaybackServiceHandler(svc DevicePlaybackServiceHandler, opts ...c
 		switch r.URL.Path {
 		case DevicePlaybackServiceListPlaybackDevicesProcedure:
 			devicePlaybackServiceListPlaybackDevicesHandler.ServeHTTP(w, r)
+		case DevicePlaybackServiceListPlaybackRoomsProcedure:
+			devicePlaybackServiceListPlaybackRoomsHandler.ServeHTTP(w, r)
 		case DevicePlaybackServicePlayOnDeviceProcedure:
 			devicePlaybackServicePlayOnDeviceHandler.ServeHTTP(w, r)
 		case DevicePlaybackServiceGetDeviceQueueProcedure:
@@ -182,6 +207,10 @@ type UnimplementedDevicePlaybackServiceHandler struct{}
 
 func (UnimplementedDevicePlaybackServiceHandler) ListPlaybackDevices(context.Context, *connect.Request[v1.ListPlaybackDevicesRequest]) (*connect.Response[v1.ListPlaybackDevicesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wavelength.v1.DevicePlaybackService.ListPlaybackDevices is not implemented"))
+}
+
+func (UnimplementedDevicePlaybackServiceHandler) ListPlaybackRooms(context.Context, *connect.Request[v1.ListPlaybackRoomsRequest]) (*connect.Response[v1.ListPlaybackRoomsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wavelength.v1.DevicePlaybackService.ListPlaybackRooms is not implemented"))
 }
 
 func (UnimplementedDevicePlaybackServiceHandler) PlayOnDevice(context.Context, *connect.Request[v1.PlayOnDeviceRequest]) (*connect.Response[v1.PlayOnDeviceResponse], error) {

@@ -62,7 +62,7 @@ func TestDevicePlaybackMCPAndConnect(t *testing.T) {
 		}
 	}))
 	defer ha.Close()
-	s, db := appWithDeviceConfig(t, issuer.URL, t.TempDir(), music, nil, deviceplayback.Config{URL: ha.URL, Token: "fixture-ha-token", AllowedUsers: owner, LocationsJSON: `[{"id":"home","name":"Home","devices":[{"id":"bed","name":"Bedroom","entity_id":"media_player.bedroom"}]},{"id":"office","name":"Office","devices":[{"id":"desk","name":"Desk","entity_id":"media_player.desk"}]}]`})
+	s, db := appWithDeviceConfig(t, issuer.URL, t.TempDir(), music, nil, deviceplayback.Config{URL: ha.URL, Token: "fixture-ha-token", AllowedUsers: owner, LocationsJSON: `[{"id":"home","name":"Home","devices":[{"id":"bed","name":"Bedroom","entity_id":"media_player.bedroom"},{"id":"den","name":"Living Room","entity_id":"media_player.living_room"}]},{"id":"office","name":"Office","devices":[{"id":"desk","name":"Desk","entity_id":"media_player.desk"}]}]`})
 	reg := register(t, s, "none")
 	scopes := auth.ScopeRead + " " + auth.ScopeWrite + " " + auth.ScopeStream
 	alice := grant(t, s, reg, scopes, "alice")
@@ -77,7 +77,7 @@ func TestDevicePlaybackMCPAndConnect(t *testing.T) {
 	track := catalog.Msg.Tracks[0].Id
 	api := wavelengthv1connect.NewDevicePlaybackServiceClient(s.Client(), s.URL)
 	result, err := api.ListPlaybackDevices(ctx, rpcRequest(alice.Access, &pb.ListPlaybackDevicesRequest{}))
-	if err != nil || len(result.Msg.Devices) != 2 || result.Msg.Devices[0].LocationName != "Home" || result.Msg.Devices[1].LocationName != "Office" {
+	if err != nil || len(result.Msg.Devices) != 3 || result.Msg.Devices[0].LocationName != "Home" || result.Msg.Devices[2].LocationName != "Office" {
 		t.Fatal(result, err)
 	}
 	foreign, err := api.ListPlaybackDevices(ctx, rpcRequest(bob.Access, &pb.ListPlaybackDevicesRequest{}))
@@ -92,9 +92,10 @@ func TestDevicePlaybackMCPAndConnect(t *testing.T) {
 	}
 	mcp := mcpClient(t, s, alice.Access)
 	output := tool(t, mcp, "list_playback_devices", nil, false)
-	if len(output["devices"].([]any)) != 2 {
+	if len(output["devices"].([]any)) != 3 {
 		t.Fatal(output)
 	}
+	exerciseRoomQueueContract(t, ctx, api, mcp, alice.Access, bob.Access, track)
 	q := exerciseDeviceQueueContract(t, ctx, api, alice.Access, bob.Access, noWrite.Access, noStream.Access, track)
 	updated := tool(t, mcp, "update_device_queue", map[string]any{
 		"device_id": "bed", "expected_revision": q.Revision, "request_id": "fixture-queue-insert", "action": "insert_next",

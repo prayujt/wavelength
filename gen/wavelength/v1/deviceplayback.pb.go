@@ -21,6 +21,168 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type PlaceQueueTracks_Placement int32
+
+const (
+	PlaceQueueTracks_PLACEMENT_UNSPECIFIED     PlaceQueueTracks_Placement = 0
+	PlaceQueueTracks_PLACEMENT_END             PlaceQueueTracks_Placement = 1
+	PlaceQueueTracks_PLACEMENT_NEXT            PlaceQueueTracks_Placement = 2
+	PlaceQueueTracks_PLACEMENT_REPLACE_PENDING PlaceQueueTracks_Placement = 3
+)
+
+// Enum value maps for PlaceQueueTracks_Placement.
+var (
+	PlaceQueueTracks_Placement_name = map[int32]string{
+		0: "PLACEMENT_UNSPECIFIED",
+		1: "PLACEMENT_END",
+		2: "PLACEMENT_NEXT",
+		3: "PLACEMENT_REPLACE_PENDING",
+	}
+	PlaceQueueTracks_Placement_value = map[string]int32{
+		"PLACEMENT_UNSPECIFIED":     0,
+		"PLACEMENT_END":             1,
+		"PLACEMENT_NEXT":            2,
+		"PLACEMENT_REPLACE_PENDING": 3,
+	}
+)
+
+func (x PlaceQueueTracks_Placement) Enum() *PlaceQueueTracks_Placement {
+	p := new(PlaceQueueTracks_Placement)
+	*p = x
+	return p
+}
+
+func (x PlaceQueueTracks_Placement) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (PlaceQueueTracks_Placement) Descriptor() protoreflect.EnumDescriptor {
+	return file_wavelength_v1_deviceplayback_proto_enumTypes[0].Descriptor()
+}
+
+func (PlaceQueueTracks_Placement) Type() protoreflect.EnumType {
+	return &file_wavelength_v1_deviceplayback_proto_enumTypes[0]
+}
+
+func (x PlaceQueueTracks_Placement) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use PlaceQueueTracks_Placement.Descriptor instead.
+func (PlaceQueueTracks_Placement) EnumDescriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{16, 0}
+}
+
+type SetQueueRepeat_Mode int32
+
+const (
+	SetQueueRepeat_MODE_UNSPECIFIED SetQueueRepeat_Mode = 0
+	SetQueueRepeat_MODE_OFF         SetQueueRepeat_Mode = 1
+	SetQueueRepeat_MODE_ONE         SetQueueRepeat_Mode = 2
+	SetQueueRepeat_MODE_ALL         SetQueueRepeat_Mode = 3
+)
+
+// Enum value maps for SetQueueRepeat_Mode.
+var (
+	SetQueueRepeat_Mode_name = map[int32]string{
+		0: "MODE_UNSPECIFIED",
+		1: "MODE_OFF",
+		2: "MODE_ONE",
+		3: "MODE_ALL",
+	}
+	SetQueueRepeat_Mode_value = map[string]int32{
+		"MODE_UNSPECIFIED": 0,
+		"MODE_OFF":         1,
+		"MODE_ONE":         2,
+		"MODE_ALL":         3,
+	}
+)
+
+func (x SetQueueRepeat_Mode) Enum() *SetQueueRepeat_Mode {
+	p := new(SetQueueRepeat_Mode)
+	*p = x
+	return p
+}
+
+func (x SetQueueRepeat_Mode) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SetQueueRepeat_Mode) Descriptor() protoreflect.EnumDescriptor {
+	return file_wavelength_v1_deviceplayback_proto_enumTypes[1].Descriptor()
+}
+
+func (SetQueueRepeat_Mode) Type() protoreflect.EnumType {
+	return &file_wavelength_v1_deviceplayback_proto_enumTypes[1]
+}
+
+func (x SetQueueRepeat_Mode) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SetQueueRepeat_Mode.Descriptor instead.
+func (SetQueueRepeat_Mode) EnumDescriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{19, 0}
+}
+
+type QueueTransport_Action int32
+
+const (
+	QueueTransport_ACTION_UNSPECIFIED QueueTransport_Action = 0
+	QueueTransport_ACTION_START       QueueTransport_Action = 1
+	QueueTransport_ACTION_PAUSE       QueueTransport_Action = 2
+	QueueTransport_ACTION_RESUME      QueueTransport_Action = 3
+	QueueTransport_ACTION_SKIP        QueueTransport_Action = 4
+	QueueTransport_ACTION_STOP        QueueTransport_Action = 5
+)
+
+// Enum value maps for QueueTransport_Action.
+var (
+	QueueTransport_Action_name = map[int32]string{
+		0: "ACTION_UNSPECIFIED",
+		1: "ACTION_START",
+		2: "ACTION_PAUSE",
+		3: "ACTION_RESUME",
+		4: "ACTION_SKIP",
+		5: "ACTION_STOP",
+	}
+	QueueTransport_Action_value = map[string]int32{
+		"ACTION_UNSPECIFIED": 0,
+		"ACTION_START":       1,
+		"ACTION_PAUSE":       2,
+		"ACTION_RESUME":      3,
+		"ACTION_SKIP":        4,
+		"ACTION_STOP":        5,
+	}
+)
+
+func (x QueueTransport_Action) Enum() *QueueTransport_Action {
+	p := new(QueueTransport_Action)
+	*p = x
+	return p
+}
+
+func (x QueueTransport_Action) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (QueueTransport_Action) Descriptor() protoreflect.EnumDescriptor {
+	return file_wavelength_v1_deviceplayback_proto_enumTypes[2].Descriptor()
+}
+
+func (QueueTransport_Action) Type() protoreflect.EnumType {
+	return &file_wavelength_v1_deviceplayback_proto_enumTypes[2]
+}
+
+func (x QueueTransport_Action) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use QueueTransport_Action.Descriptor instead.
+func (QueueTransport_Action) EnumDescriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{21, 0}
+}
+
 type ListPlaybackDevicesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	unknownFields protoimpl.UnknownFields
@@ -169,19 +331,259 @@ func (x *ListPlaybackDevicesResponse) GetDevices() []*PlaybackDevice {
 	return nil
 }
 
+type ListPlaybackRoomsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPlaybackRoomsRequest) Reset() {
+	*x = ListPlaybackRoomsRequest{}
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPlaybackRoomsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPlaybackRoomsRequest) ProtoMessage() {}
+
+func (x *ListPlaybackRoomsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPlaybackRoomsRequest.ProtoReflect.Descriptor instead.
+func (*ListPlaybackRoomsRequest) Descriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{3}
+}
+
+type ListPlaybackRoomsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Locations     []*PlaybackLocation    `protobuf:"bytes,1,rep,name=locations,proto3" json:"locations,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListPlaybackRoomsResponse) Reset() {
+	*x = ListPlaybackRoomsResponse{}
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListPlaybackRoomsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListPlaybackRoomsResponse) ProtoMessage() {}
+
+func (x *ListPlaybackRoomsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListPlaybackRoomsResponse.ProtoReflect.Descriptor instead.
+func (*ListPlaybackRoomsResponse) Descriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ListPlaybackRoomsResponse) GetLocations() []*PlaybackLocation {
+	if x != nil {
+		return x.Locations
+	}
+	return nil
+}
+
+type PlaybackLocation struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Rooms         []*PlaybackRoom        `protobuf:"bytes,3,rep,name=rooms,proto3" json:"rooms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlaybackLocation) Reset() {
+	*x = PlaybackLocation{}
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlaybackLocation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlaybackLocation) ProtoMessage() {}
+
+func (x *PlaybackLocation) ProtoReflect() protoreflect.Message {
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlaybackLocation.ProtoReflect.Descriptor instead.
+func (*PlaybackLocation) Descriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *PlaybackLocation) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PlaybackLocation) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *PlaybackLocation) GetRooms() []*PlaybackRoom {
+	if x != nil {
+		return x.Rooms
+	}
+	return nil
+}
+
+type PlaybackRoom struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlaybackRoom) Reset() {
+	*x = PlaybackRoom{}
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlaybackRoom) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlaybackRoom) ProtoMessage() {}
+
+func (x *PlaybackRoom) ProtoReflect() protoreflect.Message {
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlaybackRoom.ProtoReflect.Descriptor instead.
+func (*PlaybackRoom) Descriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *PlaybackRoom) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *PlaybackRoom) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+// One room or a synchronized set of rooms within one location.
+// Order does not affect identity. Duplicate IDs are invalid.
+type PlaybackTarget struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	RoomIds       []string               `protobuf:"bytes,1,rep,name=room_ids,json=roomIds,proto3" json:"room_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlaybackTarget) Reset() {
+	*x = PlaybackTarget{}
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlaybackTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlaybackTarget) ProtoMessage() {}
+
+func (x *PlaybackTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlaybackTarget.ProtoReflect.Descriptor instead.
+func (*PlaybackTarget) Descriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *PlaybackTarget) GetRoomIds() []string {
+	if x != nil {
+		return x.RoomIds
+	}
+	return nil
+}
+
 type PlayOnDeviceRequest struct {
-	state    protoimpl.MessageState `protogen:"open.v1"`
-	TrackId  string                 `protobuf:"bytes,1,opt,name=track_id,json=trackId,proto3" json:"track_id,omitempty"`
-	DeviceId string                 `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	TrackId string                 `protobuf:"bytes,1,opt,name=track_id,json=trackId,proto3" json:"track_id,omitempty"`
+	// Legacy single-room selector. Supply exactly one of device_id or target.
+	DeviceId string `protobuf:"bytes,2,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
 	// Use the same request ID only when retrying the same selection.
-	RequestId     string `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	RequestId     string          `protobuf:"bytes,3,opt,name=request_id,json=requestId,proto3" json:"request_id,omitempty"`
+	Target        *PlaybackTarget `protobuf:"bytes,4,opt,name=target,proto3" json:"target,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PlayOnDeviceRequest) Reset() {
 	*x = PlayOnDeviceRequest{}
-	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[3]
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -193,7 +595,7 @@ func (x *PlayOnDeviceRequest) String() string {
 func (*PlayOnDeviceRequest) ProtoMessage() {}
 
 func (x *PlayOnDeviceRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[3]
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -206,7 +608,7 @@ func (x *PlayOnDeviceRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayOnDeviceRequest.ProtoReflect.Descriptor instead.
 func (*PlayOnDeviceRequest) Descriptor() ([]byte, []int) {
-	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{3}
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *PlayOnDeviceRequest) GetTrackId() string {
@@ -230,6 +632,13 @@ func (x *PlayOnDeviceRequest) GetRequestId() string {
 	return ""
 }
 
+func (x *PlayOnDeviceRequest) GetTarget() *PlaybackTarget {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
 type PlayOnDeviceResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// "playing" means the selected track was observed; "unconfirmed" does not.
@@ -242,7 +651,7 @@ type PlayOnDeviceResponse struct {
 
 func (x *PlayOnDeviceResponse) Reset() {
 	*x = PlayOnDeviceResponse{}
-	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[4]
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -254,7 +663,7 @@ func (x *PlayOnDeviceResponse) String() string {
 func (*PlayOnDeviceResponse) ProtoMessage() {}
 
 func (x *PlayOnDeviceResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[4]
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -267,7 +676,7 @@ func (x *PlayOnDeviceResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PlayOnDeviceResponse.ProtoReflect.Descriptor instead.
 func (*PlayOnDeviceResponse) Descriptor() ([]byte, []int) {
-	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{4}
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *PlayOnDeviceResponse) GetStatus() string {
@@ -287,13 +696,14 @@ func (x *PlayOnDeviceResponse) GetSessionId() string {
 type GetDeviceQueueRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	Target        *PlaybackTarget        `protobuf:"bytes,2,opt,name=target,proto3" json:"target,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *GetDeviceQueueRequest) Reset() {
 	*x = GetDeviceQueueRequest{}
-	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[5]
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -305,7 +715,7 @@ func (x *GetDeviceQueueRequest) String() string {
 func (*GetDeviceQueueRequest) ProtoMessage() {}
 
 func (x *GetDeviceQueueRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[5]
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -318,7 +728,7 @@ func (x *GetDeviceQueueRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeviceQueueRequest.ProtoReflect.Descriptor instead.
 func (*GetDeviceQueueRequest) Descriptor() ([]byte, []int) {
-	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{5}
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *GetDeviceQueueRequest) GetDeviceId() string {
@@ -326,6 +736,13 @@ func (x *GetDeviceQueueRequest) GetDeviceId() string {
 		return x.DeviceId
 	}
 	return ""
+}
+
+func (x *GetDeviceQueueRequest) GetTarget() *PlaybackTarget {
+	if x != nil {
+		return x.Target
+	}
+	return nil
 }
 
 type DeviceQueueTrack struct {
@@ -339,7 +756,7 @@ type DeviceQueueTrack struct {
 
 func (x *DeviceQueueTrack) Reset() {
 	*x = DeviceQueueTrack{}
-	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[6]
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -351,7 +768,7 @@ func (x *DeviceQueueTrack) String() string {
 func (*DeviceQueueTrack) ProtoMessage() {}
 
 func (x *DeviceQueueTrack) ProtoReflect() protoreflect.Message {
-	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[6]
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -364,7 +781,7 @@ func (x *DeviceQueueTrack) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceQueueTrack.ProtoReflect.Descriptor instead.
 func (*DeviceQueueTrack) Descriptor() ([]byte, []int) {
-	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{6}
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DeviceQueueTrack) GetTrackId() string {
@@ -393,7 +810,7 @@ type DeviceQueueItem struct {
 
 func (x *DeviceQueueItem) Reset() {
 	*x = DeviceQueueItem{}
-	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[7]
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -405,7 +822,7 @@ func (x *DeviceQueueItem) String() string {
 func (*DeviceQueueItem) ProtoMessage() {}
 
 func (x *DeviceQueueItem) ProtoReflect() protoreflect.Message {
-	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[7]
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -418,7 +835,7 @@ func (x *DeviceQueueItem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceQueueItem.ProtoReflect.Descriptor instead.
 func (*DeviceQueueItem) Descriptor() ([]byte, []int) {
-	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{7}
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *DeviceQueueItem) GetId() string {
@@ -467,7 +884,7 @@ type DeviceQueue struct {
 
 func (x *DeviceQueue) Reset() {
 	*x = DeviceQueue{}
-	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[8]
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -479,7 +896,7 @@ func (x *DeviceQueue) String() string {
 func (*DeviceQueue) ProtoMessage() {}
 
 func (x *DeviceQueue) ProtoReflect() protoreflect.Message {
-	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[8]
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -492,7 +909,7 @@ func (x *DeviceQueue) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeviceQueue.ProtoReflect.Descriptor instead.
 func (*DeviceQueue) Descriptor() ([]byte, []int) {
-	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{8}
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *DeviceQueue) GetDeviceId() string {
@@ -563,16 +980,19 @@ type UpdateDeviceQueueRequest struct {
 	Tracks []*DeviceQueueTrack `protobuf:"bytes,5,rep,name=tracks,proto3" json:"tracks,omitempty"`
 	ItemId string              `protobuf:"bytes,6,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
 	// For move: place the item before this ID. Empty moves it to the end.
-	BeforeItemId  string `protobuf:"bytes,7,opt,name=before_item_id,json=beforeItemId,proto3" json:"before_item_id,omitempty"`
-	RepeatMode    string `protobuf:"bytes,8,opt,name=repeat_mode,json=repeatMode,proto3" json:"repeat_mode,omitempty"`
-	PositionMs    int64  `protobuf:"varint,9,opt,name=position_ms,json=positionMs,proto3" json:"position_ms,omitempty"`
+	BeforeItemId string          `protobuf:"bytes,7,opt,name=before_item_id,json=beforeItemId,proto3" json:"before_item_id,omitempty"`
+	RepeatMode   string          `protobuf:"bytes,8,opt,name=repeat_mode,json=repeatMode,proto3" json:"repeat_mode,omitempty"`
+	PositionMs   int64           `protobuf:"varint,9,opt,name=position_ms,json=positionMs,proto3" json:"position_ms,omitempty"`
+	Target       *PlaybackTarget `protobuf:"bytes,10,opt,name=target,proto3" json:"target,omitempty"`
+	// Preferred structured form; do not also send the legacy action fields.
+	Operation     *PlaybackQueueOperation `protobuf:"bytes,11,opt,name=operation,proto3" json:"operation,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *UpdateDeviceQueueRequest) Reset() {
 	*x = UpdateDeviceQueueRequest{}
-	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[9]
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -584,7 +1004,7 @@ func (x *UpdateDeviceQueueRequest) String() string {
 func (*UpdateDeviceQueueRequest) ProtoMessage() {}
 
 func (x *UpdateDeviceQueueRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[9]
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -597,7 +1017,7 @@ func (x *UpdateDeviceQueueRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateDeviceQueueRequest.ProtoReflect.Descriptor instead.
 func (*UpdateDeviceQueueRequest) Descriptor() ([]byte, []int) {
-	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{9}
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *UpdateDeviceQueueRequest) GetDeviceId() string {
@@ -663,6 +1083,499 @@ func (x *UpdateDeviceQueueRequest) GetPositionMs() int64 {
 	return 0
 }
 
+func (x *UpdateDeviceQueueRequest) GetTarget() *PlaybackTarget {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+func (x *UpdateDeviceQueueRequest) GetOperation() *PlaybackQueueOperation {
+	if x != nil {
+		return x.Operation
+	}
+	return nil
+}
+
+type PlaybackQueueOperation struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Command:
+	//
+	//	*PlaybackQueueOperation_Place
+	//	*PlaybackQueueOperation_Move
+	//	*PlaybackQueueOperation_Remove
+	//	*PlaybackQueueOperation_Repeat
+	//	*PlaybackQueueOperation_Clear
+	//	*PlaybackQueueOperation_Transport
+	//	*PlaybackQueueOperation_Seek
+	Command       isPlaybackQueueOperation_Command `protobuf_oneof:"command"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlaybackQueueOperation) Reset() {
+	*x = PlaybackQueueOperation{}
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlaybackQueueOperation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlaybackQueueOperation) ProtoMessage() {}
+
+func (x *PlaybackQueueOperation) ProtoReflect() protoreflect.Message {
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlaybackQueueOperation.ProtoReflect.Descriptor instead.
+func (*PlaybackQueueOperation) Descriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *PlaybackQueueOperation) GetCommand() isPlaybackQueueOperation_Command {
+	if x != nil {
+		return x.Command
+	}
+	return nil
+}
+
+func (x *PlaybackQueueOperation) GetPlace() *PlaceQueueTracks {
+	if x != nil {
+		if x, ok := x.Command.(*PlaybackQueueOperation_Place); ok {
+			return x.Place
+		}
+	}
+	return nil
+}
+
+func (x *PlaybackQueueOperation) GetMove() *MoveQueueItem {
+	if x != nil {
+		if x, ok := x.Command.(*PlaybackQueueOperation_Move); ok {
+			return x.Move
+		}
+	}
+	return nil
+}
+
+func (x *PlaybackQueueOperation) GetRemove() *RemoveQueueItem {
+	if x != nil {
+		if x, ok := x.Command.(*PlaybackQueueOperation_Remove); ok {
+			return x.Remove
+		}
+	}
+	return nil
+}
+
+func (x *PlaybackQueueOperation) GetRepeat() *SetQueueRepeat {
+	if x != nil {
+		if x, ok := x.Command.(*PlaybackQueueOperation_Repeat); ok {
+			return x.Repeat
+		}
+	}
+	return nil
+}
+
+func (x *PlaybackQueueOperation) GetClear() *ClearPendingQueue {
+	if x != nil {
+		if x, ok := x.Command.(*PlaybackQueueOperation_Clear); ok {
+			return x.Clear
+		}
+	}
+	return nil
+}
+
+func (x *PlaybackQueueOperation) GetTransport() *QueueTransport {
+	if x != nil {
+		if x, ok := x.Command.(*PlaybackQueueOperation_Transport); ok {
+			return x.Transport
+		}
+	}
+	return nil
+}
+
+func (x *PlaybackQueueOperation) GetSeek() *SeekQueue {
+	if x != nil {
+		if x, ok := x.Command.(*PlaybackQueueOperation_Seek); ok {
+			return x.Seek
+		}
+	}
+	return nil
+}
+
+type isPlaybackQueueOperation_Command interface {
+	isPlaybackQueueOperation_Command()
+}
+
+type PlaybackQueueOperation_Place struct {
+	Place *PlaceQueueTracks `protobuf:"bytes,1,opt,name=place,proto3,oneof"`
+}
+
+type PlaybackQueueOperation_Move struct {
+	Move *MoveQueueItem `protobuf:"bytes,2,opt,name=move,proto3,oneof"`
+}
+
+type PlaybackQueueOperation_Remove struct {
+	Remove *RemoveQueueItem `protobuf:"bytes,3,opt,name=remove,proto3,oneof"`
+}
+
+type PlaybackQueueOperation_Repeat struct {
+	Repeat *SetQueueRepeat `protobuf:"bytes,4,opt,name=repeat,proto3,oneof"`
+}
+
+type PlaybackQueueOperation_Clear struct {
+	Clear *ClearPendingQueue `protobuf:"bytes,5,opt,name=clear,proto3,oneof"`
+}
+
+type PlaybackQueueOperation_Transport struct {
+	Transport *QueueTransport `protobuf:"bytes,6,opt,name=transport,proto3,oneof"`
+}
+
+type PlaybackQueueOperation_Seek struct {
+	Seek *SeekQueue `protobuf:"bytes,7,opt,name=seek,proto3,oneof"`
+}
+
+func (*PlaybackQueueOperation_Place) isPlaybackQueueOperation_Command() {}
+
+func (*PlaybackQueueOperation_Move) isPlaybackQueueOperation_Command() {}
+
+func (*PlaybackQueueOperation_Remove) isPlaybackQueueOperation_Command() {}
+
+func (*PlaybackQueueOperation_Repeat) isPlaybackQueueOperation_Command() {}
+
+func (*PlaybackQueueOperation_Clear) isPlaybackQueueOperation_Command() {}
+
+func (*PlaybackQueueOperation_Transport) isPlaybackQueueOperation_Command() {}
+
+func (*PlaybackQueueOperation_Seek) isPlaybackQueueOperation_Command() {}
+
+type PlaceQueueTracks struct {
+	state         protoimpl.MessageState     `protogen:"open.v1"`
+	Placement     PlaceQueueTracks_Placement `protobuf:"varint,1,opt,name=placement,proto3,enum=wavelength.v1.PlaceQueueTracks_Placement" json:"placement,omitempty"`
+	Tracks        []*DeviceQueueTrack        `protobuf:"bytes,2,rep,name=tracks,proto3" json:"tracks,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlaceQueueTracks) Reset() {
+	*x = PlaceQueueTracks{}
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlaceQueueTracks) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlaceQueueTracks) ProtoMessage() {}
+
+func (x *PlaceQueueTracks) ProtoReflect() protoreflect.Message {
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlaceQueueTracks.ProtoReflect.Descriptor instead.
+func (*PlaceQueueTracks) Descriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *PlaceQueueTracks) GetPlacement() PlaceQueueTracks_Placement {
+	if x != nil {
+		return x.Placement
+	}
+	return PlaceQueueTracks_PLACEMENT_UNSPECIFIED
+}
+
+func (x *PlaceQueueTracks) GetTracks() []*DeviceQueueTrack {
+	if x != nil {
+		return x.Tracks
+	}
+	return nil
+}
+
+type MoveQueueItem struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	ItemId string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	// Empty moves the pending item to the end.
+	BeforeItemId  string `protobuf:"bytes,2,opt,name=before_item_id,json=beforeItemId,proto3" json:"before_item_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MoveQueueItem) Reset() {
+	*x = MoveQueueItem{}
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MoveQueueItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MoveQueueItem) ProtoMessage() {}
+
+func (x *MoveQueueItem) ProtoReflect() protoreflect.Message {
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MoveQueueItem.ProtoReflect.Descriptor instead.
+func (*MoveQueueItem) Descriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *MoveQueueItem) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+func (x *MoveQueueItem) GetBeforeItemId() string {
+	if x != nil {
+		return x.BeforeItemId
+	}
+	return ""
+}
+
+type RemoveQueueItem struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ItemId        string                 `protobuf:"bytes,1,opt,name=item_id,json=itemId,proto3" json:"item_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveQueueItem) Reset() {
+	*x = RemoveQueueItem{}
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveQueueItem) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveQueueItem) ProtoMessage() {}
+
+func (x *RemoveQueueItem) ProtoReflect() protoreflect.Message {
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveQueueItem.ProtoReflect.Descriptor instead.
+func (*RemoveQueueItem) Descriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *RemoveQueueItem) GetItemId() string {
+	if x != nil {
+		return x.ItemId
+	}
+	return ""
+}
+
+type SetQueueRepeat struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Mode          SetQueueRepeat_Mode    `protobuf:"varint,1,opt,name=mode,proto3,enum=wavelength.v1.SetQueueRepeat_Mode" json:"mode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetQueueRepeat) Reset() {
+	*x = SetQueueRepeat{}
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetQueueRepeat) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetQueueRepeat) ProtoMessage() {}
+
+func (x *SetQueueRepeat) ProtoReflect() protoreflect.Message {
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetQueueRepeat.ProtoReflect.Descriptor instead.
+func (*SetQueueRepeat) Descriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{19}
+}
+
+func (x *SetQueueRepeat) GetMode() SetQueueRepeat_Mode {
+	if x != nil {
+		return x.Mode
+	}
+	return SetQueueRepeat_MODE_UNSPECIFIED
+}
+
+type ClearPendingQueue struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClearPendingQueue) Reset() {
+	*x = ClearPendingQueue{}
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClearPendingQueue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClearPendingQueue) ProtoMessage() {}
+
+func (x *ClearPendingQueue) ProtoReflect() protoreflect.Message {
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClearPendingQueue.ProtoReflect.Descriptor instead.
+func (*ClearPendingQueue) Descriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{20}
+}
+
+type QueueTransport struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Action        QueueTransport_Action  `protobuf:"varint,1,opt,name=action,proto3,enum=wavelength.v1.QueueTransport_Action" json:"action,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *QueueTransport) Reset() {
+	*x = QueueTransport{}
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[21]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *QueueTransport) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*QueueTransport) ProtoMessage() {}
+
+func (x *QueueTransport) ProtoReflect() protoreflect.Message {
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[21]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use QueueTransport.ProtoReflect.Descriptor instead.
+func (*QueueTransport) Descriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{21}
+}
+
+func (x *QueueTransport) GetAction() QueueTransport_Action {
+	if x != nil {
+		return x.Action
+	}
+	return QueueTransport_ACTION_UNSPECIFIED
+}
+
+type SeekQueue struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	PositionMs    int64                  `protobuf:"varint,1,opt,name=position_ms,json=positionMs,proto3" json:"position_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SeekQueue) Reset() {
+	*x = SeekQueue{}
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[22]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SeekQueue) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SeekQueue) ProtoMessage() {}
+
+func (x *SeekQueue) ProtoReflect() protoreflect.Message {
+	mi := &file_wavelength_v1_deviceplayback_proto_msgTypes[22]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SeekQueue.ProtoReflect.Descriptor instead.
+func (*SeekQueue) Descriptor() ([]byte, []int) {
+	return file_wavelength_v1_deviceplayback_proto_rawDescGZIP(), []int{22}
+}
+
+func (x *SeekQueue) GetPositionMs() int64 {
+	if x != nil {
+		return x.PositionMs
+	}
+	return 0
+}
+
 var File_wavelength_v1_deviceplayback_proto protoreflect.FileDescriptor
 
 const file_wavelength_v1_deviceplayback_proto_rawDesc = "" +
@@ -676,18 +1589,32 @@ const file_wavelength_v1_deviceplayback_proto_rawDesc = "" +
 	"locationId\x12#\n" +
 	"\rlocation_name\x18\x04 \x01(\tR\flocationName\"V\n" +
 	"\x1bListPlaybackDevicesResponse\x127\n" +
-	"\adevices\x18\x01 \x03(\v2\x1d.wavelength.v1.PlaybackDeviceR\adevices\"l\n" +
+	"\adevices\x18\x01 \x03(\v2\x1d.wavelength.v1.PlaybackDeviceR\adevices\"\x1a\n" +
+	"\x18ListPlaybackRoomsRequest\"Z\n" +
+	"\x19ListPlaybackRoomsResponse\x12=\n" +
+	"\tlocations\x18\x01 \x03(\v2\x1f.wavelength.v1.PlaybackLocationR\tlocations\"i\n" +
+	"\x10PlaybackLocation\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x121\n" +
+	"\x05rooms\x18\x03 \x03(\v2\x1b.wavelength.v1.PlaybackRoomR\x05rooms\"2\n" +
+	"\fPlaybackRoom\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\"+\n" +
+	"\x0ePlaybackTarget\x12\x19\n" +
+	"\broom_ids\x18\x01 \x03(\tR\aroomIds\"\xa3\x01\n" +
 	"\x13PlayOnDeviceRequest\x12\x19\n" +
 	"\btrack_id\x18\x01 \x01(\tR\atrackId\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1d\n" +
 	"\n" +
-	"request_id\x18\x03 \x01(\tR\trequestId\"M\n" +
+	"request_id\x18\x03 \x01(\tR\trequestId\x125\n" +
+	"\x06target\x18\x04 \x01(\v2\x1d.wavelength.v1.PlaybackTargetR\x06target\"M\n" +
 	"\x14PlayOnDeviceResponse\x12\x16\n" +
 	"\x06status\x18\x01 \x01(\tR\x06status\x12\x1d\n" +
 	"\n" +
-	"session_id\x18\x02 \x01(\tR\tsessionId\"4\n" +
+	"session_id\x18\x02 \x01(\tR\tsessionId\"k\n" +
 	"\x15GetDeviceQueueRequest\x12\x1b\n" +
-	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"E\n" +
+	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x125\n" +
+	"\x06target\x18\x02 \x01(\v2\x1d.wavelength.v1.PlaybackTargetR\x06target\"E\n" +
 	"\x10DeviceQueueTrack\x12\x19\n" +
 	"\btrack_id\x18\x01 \x01(\tR\atrackId\x12\x16\n" +
 	"\x06copies\x18\x02 \x01(\x05R\x06copies\"j\n" +
@@ -706,7 +1633,7 @@ const file_wavelength_v1_deviceplayback_proto_rawDesc = "" +
 	"\x0fcurrent_item_id\x18\x06 \x01(\tR\rcurrentItemId\x12\x1f\n" +
 	"\vposition_ms\x18\a \x01(\x03R\n" +
 	"positionMs\x12#\n" +
-	"\rstatus_reason\x18\b \x01(\tR\fstatusReason\"\xd5\x02\n" +
+	"\rstatus_reason\x18\b \x01(\tR\fstatusReason\"\xd1\x03\n" +
 	"\x18UpdateDeviceQueueRequest\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12+\n" +
 	"\x11expected_revision\x18\x02 \x01(\tR\x10expectedRevision\x12\x1d\n" +
@@ -719,9 +1646,55 @@ const file_wavelength_v1_deviceplayback_proto_rawDesc = "" +
 	"\vrepeat_mode\x18\b \x01(\tR\n" +
 	"repeatMode\x12\x1f\n" +
 	"\vposition_ms\x18\t \x01(\x03R\n" +
-	"positionMs2\x8c\x03\n" +
+	"positionMs\x125\n" +
+	"\x06target\x18\n" +
+	" \x01(\v2\x1d.wavelength.v1.PlaybackTargetR\x06target\x12C\n" +
+	"\toperation\x18\v \x01(\v2%.wavelength.v1.PlaybackQueueOperationR\toperation\"\xac\x03\n" +
+	"\x16PlaybackQueueOperation\x127\n" +
+	"\x05place\x18\x01 \x01(\v2\x1f.wavelength.v1.PlaceQueueTracksH\x00R\x05place\x122\n" +
+	"\x04move\x18\x02 \x01(\v2\x1c.wavelength.v1.MoveQueueItemH\x00R\x04move\x128\n" +
+	"\x06remove\x18\x03 \x01(\v2\x1e.wavelength.v1.RemoveQueueItemH\x00R\x06remove\x127\n" +
+	"\x06repeat\x18\x04 \x01(\v2\x1d.wavelength.v1.SetQueueRepeatH\x00R\x06repeat\x128\n" +
+	"\x05clear\x18\x05 \x01(\v2 .wavelength.v1.ClearPendingQueueH\x00R\x05clear\x12=\n" +
+	"\ttransport\x18\x06 \x01(\v2\x1d.wavelength.v1.QueueTransportH\x00R\ttransport\x12.\n" +
+	"\x04seek\x18\a \x01(\v2\x18.wavelength.v1.SeekQueueH\x00R\x04seekB\t\n" +
+	"\acommand\"\x82\x02\n" +
+	"\x10PlaceQueueTracks\x12G\n" +
+	"\tplacement\x18\x01 \x01(\x0e2).wavelength.v1.PlaceQueueTracks.PlacementR\tplacement\x127\n" +
+	"\x06tracks\x18\x02 \x03(\v2\x1f.wavelength.v1.DeviceQueueTrackR\x06tracks\"l\n" +
+	"\tPlacement\x12\x19\n" +
+	"\x15PLACEMENT_UNSPECIFIED\x10\x00\x12\x11\n" +
+	"\rPLACEMENT_END\x10\x01\x12\x12\n" +
+	"\x0ePLACEMENT_NEXT\x10\x02\x12\x1d\n" +
+	"\x19PLACEMENT_REPLACE_PENDING\x10\x03\"N\n" +
+	"\rMoveQueueItem\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\x12$\n" +
+	"\x0ebefore_item_id\x18\x02 \x01(\tR\fbeforeItemId\"*\n" +
+	"\x0fRemoveQueueItem\x12\x17\n" +
+	"\aitem_id\x18\x01 \x01(\tR\x06itemId\"\x90\x01\n" +
+	"\x0eSetQueueRepeat\x126\n" +
+	"\x04mode\x18\x01 \x01(\x0e2\".wavelength.v1.SetQueueRepeat.ModeR\x04mode\"F\n" +
+	"\x04Mode\x12\x14\n" +
+	"\x10MODE_UNSPECIFIED\x10\x00\x12\f\n" +
+	"\bMODE_OFF\x10\x01\x12\f\n" +
+	"\bMODE_ONE\x10\x02\x12\f\n" +
+	"\bMODE_ALL\x10\x03\"\x13\n" +
+	"\x11ClearPendingQueue\"\xc9\x01\n" +
+	"\x0eQueueTransport\x12<\n" +
+	"\x06action\x18\x01 \x01(\x0e2$.wavelength.v1.QueueTransport.ActionR\x06action\"y\n" +
+	"\x06Action\x12\x16\n" +
+	"\x12ACTION_UNSPECIFIED\x10\x00\x12\x10\n" +
+	"\fACTION_START\x10\x01\x12\x10\n" +
+	"\fACTION_PAUSE\x10\x02\x12\x11\n" +
+	"\rACTION_RESUME\x10\x03\x12\x0f\n" +
+	"\vACTION_SKIP\x10\x04\x12\x0f\n" +
+	"\vACTION_STOP\x10\x05\",\n" +
+	"\tSeekQueue\x12\x1f\n" +
+	"\vposition_ms\x18\x01 \x01(\x03R\n" +
+	"positionMs2\xf4\x03\n" +
 	"\x15DevicePlaybackService\x12l\n" +
-	"\x13ListPlaybackDevices\x12).wavelength.v1.ListPlaybackDevicesRequest\x1a*.wavelength.v1.ListPlaybackDevicesResponse\x12W\n" +
+	"\x13ListPlaybackDevices\x12).wavelength.v1.ListPlaybackDevicesRequest\x1a*.wavelength.v1.ListPlaybackDevicesResponse\x12f\n" +
+	"\x11ListPlaybackRooms\x12'.wavelength.v1.ListPlaybackRoomsRequest\x1a(.wavelength.v1.ListPlaybackRoomsResponse\x12W\n" +
 	"\fPlayOnDevice\x12\".wavelength.v1.PlayOnDeviceRequest\x1a#.wavelength.v1.PlayOnDeviceResponse\x12R\n" +
 	"\x0eGetDeviceQueue\x12$.wavelength.v1.GetDeviceQueueRequest\x1a\x1a.wavelength.v1.DeviceQueue\x12X\n" +
 	"\x11UpdateDeviceQueue\x12'.wavelength.v1.UpdateDeviceQueueRequest\x1a\x1a.wavelength.v1.DeviceQueueB>Z<github.com/prayujt/wavelength/gen/wavelength/v1;wavelengthv1b\x06proto3"
@@ -738,36 +1711,72 @@ func file_wavelength_v1_deviceplayback_proto_rawDescGZIP() []byte {
 	return file_wavelength_v1_deviceplayback_proto_rawDescData
 }
 
-var file_wavelength_v1_deviceplayback_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
+var file_wavelength_v1_deviceplayback_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
+var file_wavelength_v1_deviceplayback_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_wavelength_v1_deviceplayback_proto_goTypes = []any{
-	(*ListPlaybackDevicesRequest)(nil),  // 0: wavelength.v1.ListPlaybackDevicesRequest
-	(*PlaybackDevice)(nil),              // 1: wavelength.v1.PlaybackDevice
-	(*ListPlaybackDevicesResponse)(nil), // 2: wavelength.v1.ListPlaybackDevicesResponse
-	(*PlayOnDeviceRequest)(nil),         // 3: wavelength.v1.PlayOnDeviceRequest
-	(*PlayOnDeviceResponse)(nil),        // 4: wavelength.v1.PlayOnDeviceResponse
-	(*GetDeviceQueueRequest)(nil),       // 5: wavelength.v1.GetDeviceQueueRequest
-	(*DeviceQueueTrack)(nil),            // 6: wavelength.v1.DeviceQueueTrack
-	(*DeviceQueueItem)(nil),             // 7: wavelength.v1.DeviceQueueItem
-	(*DeviceQueue)(nil),                 // 8: wavelength.v1.DeviceQueue
-	(*UpdateDeviceQueueRequest)(nil),    // 9: wavelength.v1.UpdateDeviceQueueRequest
+	(PlaceQueueTracks_Placement)(0),     // 0: wavelength.v1.PlaceQueueTracks.Placement
+	(SetQueueRepeat_Mode)(0),            // 1: wavelength.v1.SetQueueRepeat.Mode
+	(QueueTransport_Action)(0),          // 2: wavelength.v1.QueueTransport.Action
+	(*ListPlaybackDevicesRequest)(nil),  // 3: wavelength.v1.ListPlaybackDevicesRequest
+	(*PlaybackDevice)(nil),              // 4: wavelength.v1.PlaybackDevice
+	(*ListPlaybackDevicesResponse)(nil), // 5: wavelength.v1.ListPlaybackDevicesResponse
+	(*ListPlaybackRoomsRequest)(nil),    // 6: wavelength.v1.ListPlaybackRoomsRequest
+	(*ListPlaybackRoomsResponse)(nil),   // 7: wavelength.v1.ListPlaybackRoomsResponse
+	(*PlaybackLocation)(nil),            // 8: wavelength.v1.PlaybackLocation
+	(*PlaybackRoom)(nil),                // 9: wavelength.v1.PlaybackRoom
+	(*PlaybackTarget)(nil),              // 10: wavelength.v1.PlaybackTarget
+	(*PlayOnDeviceRequest)(nil),         // 11: wavelength.v1.PlayOnDeviceRequest
+	(*PlayOnDeviceResponse)(nil),        // 12: wavelength.v1.PlayOnDeviceResponse
+	(*GetDeviceQueueRequest)(nil),       // 13: wavelength.v1.GetDeviceQueueRequest
+	(*DeviceQueueTrack)(nil),            // 14: wavelength.v1.DeviceQueueTrack
+	(*DeviceQueueItem)(nil),             // 15: wavelength.v1.DeviceQueueItem
+	(*DeviceQueue)(nil),                 // 16: wavelength.v1.DeviceQueue
+	(*UpdateDeviceQueueRequest)(nil),    // 17: wavelength.v1.UpdateDeviceQueueRequest
+	(*PlaybackQueueOperation)(nil),      // 18: wavelength.v1.PlaybackQueueOperation
+	(*PlaceQueueTracks)(nil),            // 19: wavelength.v1.PlaceQueueTracks
+	(*MoveQueueItem)(nil),               // 20: wavelength.v1.MoveQueueItem
+	(*RemoveQueueItem)(nil),             // 21: wavelength.v1.RemoveQueueItem
+	(*SetQueueRepeat)(nil),              // 22: wavelength.v1.SetQueueRepeat
+	(*ClearPendingQueue)(nil),           // 23: wavelength.v1.ClearPendingQueue
+	(*QueueTransport)(nil),              // 24: wavelength.v1.QueueTransport
+	(*SeekQueue)(nil),                   // 25: wavelength.v1.SeekQueue
 }
 var file_wavelength_v1_deviceplayback_proto_depIdxs = []int32{
-	1, // 0: wavelength.v1.ListPlaybackDevicesResponse.devices:type_name -> wavelength.v1.PlaybackDevice
-	7, // 1: wavelength.v1.DeviceQueue.items:type_name -> wavelength.v1.DeviceQueueItem
-	6, // 2: wavelength.v1.UpdateDeviceQueueRequest.tracks:type_name -> wavelength.v1.DeviceQueueTrack
-	0, // 3: wavelength.v1.DevicePlaybackService.ListPlaybackDevices:input_type -> wavelength.v1.ListPlaybackDevicesRequest
-	3, // 4: wavelength.v1.DevicePlaybackService.PlayOnDevice:input_type -> wavelength.v1.PlayOnDeviceRequest
-	5, // 5: wavelength.v1.DevicePlaybackService.GetDeviceQueue:input_type -> wavelength.v1.GetDeviceQueueRequest
-	9, // 6: wavelength.v1.DevicePlaybackService.UpdateDeviceQueue:input_type -> wavelength.v1.UpdateDeviceQueueRequest
-	2, // 7: wavelength.v1.DevicePlaybackService.ListPlaybackDevices:output_type -> wavelength.v1.ListPlaybackDevicesResponse
-	4, // 8: wavelength.v1.DevicePlaybackService.PlayOnDevice:output_type -> wavelength.v1.PlayOnDeviceResponse
-	8, // 9: wavelength.v1.DevicePlaybackService.GetDeviceQueue:output_type -> wavelength.v1.DeviceQueue
-	8, // 10: wavelength.v1.DevicePlaybackService.UpdateDeviceQueue:output_type -> wavelength.v1.DeviceQueue
-	7, // [7:11] is the sub-list for method output_type
-	3, // [3:7] is the sub-list for method input_type
-	3, // [3:3] is the sub-list for extension type_name
-	3, // [3:3] is the sub-list for extension extendee
-	0, // [0:3] is the sub-list for field type_name
+	4,  // 0: wavelength.v1.ListPlaybackDevicesResponse.devices:type_name -> wavelength.v1.PlaybackDevice
+	8,  // 1: wavelength.v1.ListPlaybackRoomsResponse.locations:type_name -> wavelength.v1.PlaybackLocation
+	9,  // 2: wavelength.v1.PlaybackLocation.rooms:type_name -> wavelength.v1.PlaybackRoom
+	10, // 3: wavelength.v1.PlayOnDeviceRequest.target:type_name -> wavelength.v1.PlaybackTarget
+	10, // 4: wavelength.v1.GetDeviceQueueRequest.target:type_name -> wavelength.v1.PlaybackTarget
+	15, // 5: wavelength.v1.DeviceQueue.items:type_name -> wavelength.v1.DeviceQueueItem
+	14, // 6: wavelength.v1.UpdateDeviceQueueRequest.tracks:type_name -> wavelength.v1.DeviceQueueTrack
+	10, // 7: wavelength.v1.UpdateDeviceQueueRequest.target:type_name -> wavelength.v1.PlaybackTarget
+	18, // 8: wavelength.v1.UpdateDeviceQueueRequest.operation:type_name -> wavelength.v1.PlaybackQueueOperation
+	19, // 9: wavelength.v1.PlaybackQueueOperation.place:type_name -> wavelength.v1.PlaceQueueTracks
+	20, // 10: wavelength.v1.PlaybackQueueOperation.move:type_name -> wavelength.v1.MoveQueueItem
+	21, // 11: wavelength.v1.PlaybackQueueOperation.remove:type_name -> wavelength.v1.RemoveQueueItem
+	22, // 12: wavelength.v1.PlaybackQueueOperation.repeat:type_name -> wavelength.v1.SetQueueRepeat
+	23, // 13: wavelength.v1.PlaybackQueueOperation.clear:type_name -> wavelength.v1.ClearPendingQueue
+	24, // 14: wavelength.v1.PlaybackQueueOperation.transport:type_name -> wavelength.v1.QueueTransport
+	25, // 15: wavelength.v1.PlaybackQueueOperation.seek:type_name -> wavelength.v1.SeekQueue
+	0,  // 16: wavelength.v1.PlaceQueueTracks.placement:type_name -> wavelength.v1.PlaceQueueTracks.Placement
+	14, // 17: wavelength.v1.PlaceQueueTracks.tracks:type_name -> wavelength.v1.DeviceQueueTrack
+	1,  // 18: wavelength.v1.SetQueueRepeat.mode:type_name -> wavelength.v1.SetQueueRepeat.Mode
+	2,  // 19: wavelength.v1.QueueTransport.action:type_name -> wavelength.v1.QueueTransport.Action
+	3,  // 20: wavelength.v1.DevicePlaybackService.ListPlaybackDevices:input_type -> wavelength.v1.ListPlaybackDevicesRequest
+	6,  // 21: wavelength.v1.DevicePlaybackService.ListPlaybackRooms:input_type -> wavelength.v1.ListPlaybackRoomsRequest
+	11, // 22: wavelength.v1.DevicePlaybackService.PlayOnDevice:input_type -> wavelength.v1.PlayOnDeviceRequest
+	13, // 23: wavelength.v1.DevicePlaybackService.GetDeviceQueue:input_type -> wavelength.v1.GetDeviceQueueRequest
+	17, // 24: wavelength.v1.DevicePlaybackService.UpdateDeviceQueue:input_type -> wavelength.v1.UpdateDeviceQueueRequest
+	5,  // 25: wavelength.v1.DevicePlaybackService.ListPlaybackDevices:output_type -> wavelength.v1.ListPlaybackDevicesResponse
+	7,  // 26: wavelength.v1.DevicePlaybackService.ListPlaybackRooms:output_type -> wavelength.v1.ListPlaybackRoomsResponse
+	12, // 27: wavelength.v1.DevicePlaybackService.PlayOnDevice:output_type -> wavelength.v1.PlayOnDeviceResponse
+	16, // 28: wavelength.v1.DevicePlaybackService.GetDeviceQueue:output_type -> wavelength.v1.DeviceQueue
+	16, // 29: wavelength.v1.DevicePlaybackService.UpdateDeviceQueue:output_type -> wavelength.v1.DeviceQueue
+	25, // [25:30] is the sub-list for method output_type
+	20, // [20:25] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_wavelength_v1_deviceplayback_proto_init() }
@@ -775,18 +1784,28 @@ func file_wavelength_v1_deviceplayback_proto_init() {
 	if File_wavelength_v1_deviceplayback_proto != nil {
 		return
 	}
+	file_wavelength_v1_deviceplayback_proto_msgTypes[15].OneofWrappers = []any{
+		(*PlaybackQueueOperation_Place)(nil),
+		(*PlaybackQueueOperation_Move)(nil),
+		(*PlaybackQueueOperation_Remove)(nil),
+		(*PlaybackQueueOperation_Repeat)(nil),
+		(*PlaybackQueueOperation_Clear)(nil),
+		(*PlaybackQueueOperation_Transport)(nil),
+		(*PlaybackQueueOperation_Seek)(nil),
+	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_wavelength_v1_deviceplayback_proto_rawDesc), len(file_wavelength_v1_deviceplayback_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   10,
+			NumEnums:      3,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
 		GoTypes:           file_wavelength_v1_deviceplayback_proto_goTypes,
 		DependencyIndexes: file_wavelength_v1_deviceplayback_proto_depIdxs,
+		EnumInfos:         file_wavelength_v1_deviceplayback_proto_enumTypes,
 		MessageInfos:      file_wavelength_v1_deviceplayback_proto_msgTypes,
 	}.Build()
 	File_wavelength_v1_deviceplayback_proto = out.File
