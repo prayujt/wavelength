@@ -27,6 +27,7 @@ var (
 
 const grantLifetime = 3 * time.Hour
 const replayLifetime = time.Hour
+const queueStartTimeout = time.Minute
 
 type Result struct{ Status, SessionID string }
 type linkService interface {
@@ -58,6 +59,7 @@ type Service struct {
 	rooms                            map[string]target // immutable configured single-room targets
 	owners                           map[string]struct{}
 	confirmInterval, observeInterval time.Duration
+	queueStartTimeout                time.Duration
 	confirmAttempts, missedLimit     int
 	mu                               sync.Mutex
 	requests                         map[requestKey]*playRequest
@@ -95,7 +97,8 @@ func newService(ctx context.Context, provider player, links linkService, history
 	}
 	return &Service{ctx: ctx, cancel: cancel, provider: provider, links: links, history: history, devices: devices, rooms: rooms, owners: owners,
 		confirmInterval: 500 * time.Millisecond, observeInterval: 3 * time.Second, confirmAttempts: 10, missedLimit: 4,
-		requests: make(map[requestKey]*playRequest), active: make(map[string]*playRequest), queues: queues, roomLeases: make(map[string]bool), queueActive: make(map[string]bool)}
+		queueStartTimeout: queueStartTimeout,
+		requests:          make(map[requestKey]*playRequest), active: make(map[string]*playRequest), queues: queues, roomLeases: make(map[string]bool), queueActive: make(map[string]bool)}
 }
 
 // Close stops observers without stopping physical speakers or revoking audio they may still need.

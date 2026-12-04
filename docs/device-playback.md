@@ -117,16 +117,22 @@ the next one.
 The server coordinates playback after the client disconnects. Queue contents,
 revisions and recent command receipts persist in SQLite; a retry within one hour
 returns the current snapshot without applying the same edit again. The observer
-runs in the single Wavelength server process. A restart keeps the entries but
+runs in the single Wavelength server process. Each queued item stays `starting`
+for up to one minute from dispatch while Wavelength looks for the exact stream
+playing. An uncertain HA response does not resend play. A different active
+source or changed grouping holds the queue immediately; if no start is verified
+in time, the queue becomes `unknown` (`start_unconfirmed`) and retains its
+items without creating a listening session. A restart keeps the entries but
 does not reclaim the speaker or resume the queue automatically. A natural
 handoff needs a confirmed idle transition consistent with the end of the current
 stream; inconsistent or missing playback evidence holds the queue. For speakers
 that expose a start position and duration but do not update position continuously,
 a consistent idle transition can advance the queue without crediting estimated
 listening time. A stale Wavelength URL in a metadata-free Sonos idle state is
-accepted only near the expected end of a verified play; the idle source and
-topology must still match before sending the next item. An active different
-source never qualifies. Each observed start gets a separate session for the queue owner.
+accepted for a handoff only near the expected end of a verified play; the idle
+source and topology must still match before sending the next item. A different
+active source never qualifies. Each observed start gets a separate session for
+the queue owner.
 
 ## Rooms and synchronized playback
 

@@ -17,6 +17,7 @@ type queueRun struct {
 	progress                          playbackProgress
 	control                           string
 	controlAt                         time.Time
+	startSentAt                       time.Time
 	seekMS                            int64
 }
 
@@ -267,7 +268,12 @@ func (s *Service) startQueueItem(d *queueDevice, run *queueRun, item QueueItem, 
 	if s.ctx.Err() != nil {
 		return false
 	}
-	if err := s.provider.play(s.ctx, run.route.coordinator, link.URL); errors.Is(err, errRejected) {
+	// Start the budget at dispatch, not after HA returns: a transport error
+	// is not proof that the command failed, and must never trigger a second play.
+	run.startSentAt = time.Now()
+	ctx, cancel := context.WithDeadline(s.ctx, run.startSentAt.Add(s.queueStartTimeout))
+	defer cancel()
+	if err := s.provider.play(ctx, run.route.coordinator, link.URL); errors.Is(err, errRejected) {
 		s.abandonQueue(d, run, &q, "held", "command_rejected", true)
 		return false
 	}
@@ -279,11 +285,14 @@ func (s *Service) watchQueue(d *queueDevice, run *queueRun) {
 	if expires.IsZero() {
 		expires = time.Now().Add(grantLifetime)
 	}
-	attempts := 0
+	startDeadline := run.startSentAt.Add(s.queueStartTimeout)
+	if expires.Before(startDeadline) {
+		startDeadline = expires
+	}
 	for {
 		interval := s.observeInterval
 		if run.progress.last.State == "" {
-			interval = s.confirmInterval
+			interval = min(s.confirmInterval, max(0, time.Until(startDeadline)))
 		}
 		if !wait(s.ctx, interval) {
 			return
@@ -293,8 +302,7 @@ func (s *Service) watchQueue(d *queueDevice, run *queueRun) {
 			d.mu.Unlock()
 			return
 		}
-		attempts++
-		keep := s.pollQueue(d, run, attempts, expires)
+		keep := s.pollQueue(d, run, startDeadline, expires)
 		d.mu.Unlock()
 		if !keep {
 			return
@@ -302,7 +310,7 @@ func (s *Service) watchQueue(d *queueDevice, run *queueRun) {
 	}
 }
 
-func (s *Service) pollQueue(d *queueDevice, run *queueRun, attempts int, expires time.Time) bool {
+func (s *Service) pollQueue(d *queueDevice, run *queueRun, startDeadline, expires time.Time) bool {
 	var q QueueSnapshot
 	if run.item != "" {
 		var err error
@@ -315,7 +323,14 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, attempts int, expires
 			return false
 		}
 	}
-	next, err := s.observeRoute(s.ctx, d.target, run.route)
+	ctx := s.ctx
+	awaitingStart := run.progress.last.State == ""
+	if awaitingStart {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithDeadline(ctx, startDeadline)
+		defer cancel()
+	}
+	next, err := s.observeRoute(ctx, d.target, run.route)
 	if s.ctx.Err() != nil {
 		return false
 	}
@@ -324,18 +339,33 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, attempts int, expires
 		s.abandonQueue(d, run, &q, "unknown", "grant_expired", false)
 		return false
 	}
-	if run.progress.last.State == "" {
+	if awaitingStart {
+		if !now.Before(startDeadline) {
+			s.abandonQueue(d, run, &q, "unknown", "start_unconfirmed", false)
+			return false
+		}
 		if err == nil && next.State == "playing" && next.hasContent(run.link.URL) {
 			run.progress = newPlaybackProgress(next, now)
-			q.State = "playing"
+			// HA's actual transition avoids shifting a static zero-position
+			// stream's expected end by the delay between observation polls.
+			if next.Position != nil && *next.Position == 0 &&
+				!next.StateSince.Before(run.startSentAt) && !next.StateSince.After(now) {
+				run.progress.began = next.StateSince
+			}
+			q.State, q.StatusReason = "playing", ""
 			if !s.persistObservation(d, run, &q) {
 				return false
 			}
 			s.startQueueHistory(run, q.Items[0].TrackID, "ha-queue-"+rand.Text())
 			return true
 		}
-		if attempts >= s.confirmAttempts || errors.Is(err, ErrBusy) {
-			s.abandonQueue(d, run, &q, "unknown", "start_unconfirmed", false)
+		if errors.Is(err, ErrBusy) {
+			s.abandonQueue(d, run, &q, "held", "speaker_grouped", false)
+			return false
+		}
+		if err == nil && (next.State == "playing" || next.State == "paused") &&
+			next.ContentID != "" && !next.hasContent(run.link.URL) {
+			s.abandonQueue(d, run, &q, "held", "source_changed", false)
 			return false
 		}
 		return true
@@ -348,11 +378,14 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, attempts int, expires
 		return s.missQueue(d, run, &q)
 	}
 	matching := next.hasContent(run.link.URL)
-	staleIdle := !matching && next.ContentID != "" && run.item != "" && run.control == "" &&
+	staleIdle := !matching && run.item != "" &&
 		next.idleWithoutMedia() && sameOriginPlaybackURL(next.ContentID, run.link.URL) && run.progress.last.hasContent(run.link.URL)
 	naturalEnd := next.State == "idle" && run.item != "" && run.control == "" && (matching || next.ContentID == "" || staleIdle) &&
 		run.progress.naturalEnd(next, matching, now, s.observeInterval)
-	if !matching && next.ContentID != "" && !(staleIdle && naturalEnd) {
+	// A confirmed stop can consume the current item without starting another.
+	// An unrelated active source or an ambiguous skip still cannot advance it.
+	stopped := run.control == "stop" && staleIdle
+	if !matching && next.ContentID != "" && !(staleIdle && naturalEnd) && !stopped {
 		s.abandonQueue(d, run, &q, "held", "source_changed", true)
 		return false
 	}

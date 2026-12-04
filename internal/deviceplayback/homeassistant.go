@@ -40,6 +40,7 @@ type observation struct {
 	ContentID              string
 	Position, Duration     *float64
 	PositionAt             time.Time
+	StateSince             time.Time
 	HasMediaMetadata       bool
 	Grouped, PlaySupported bool
 	GroupMembers           []string // Sonos lists the coordinator first
@@ -156,6 +157,7 @@ func (h *homeAssistant) state(ctx context.Context, entity string) (observation, 
 	var payload struct {
 		EntityID   string `json:"entity_id"`
 		State      string `json:"state"`
+		StateSince string `json:"last_changed"`
 		Attributes struct {
 			Features     uint64    `json:"supported_features"`
 			GroupMembers []string  `json:"group_members"`
@@ -175,8 +177,9 @@ func (h *homeAssistant) state(ctx context.Context, entity string) (observation, 
 		return observation{}, ErrUnavailable
 	}
 	a := payload.Attributes
+	stateSince, _ := time.Parse(time.RFC3339Nano, payload.StateSince)
 	grouped := len(a.GroupMembers) > 1 || len(a.GroupMembers) == 1 && a.GroupMembers[0] != entity
-	return observation{State: payload.State, ContentID: a.ContentID, Position: a.Position, Duration: a.Duration,
+	return observation{State: payload.State, StateSince: stateSince, ContentID: a.ContentID, Position: a.Position, Duration: a.Duration,
 		HasMediaMetadata: a.Title != "" || a.Artist != "" || a.Album != "" || a.Channel != "" || a.Playlist != "",
 		PositionAt:       a.PositionAt, Grouped: grouped, GroupMembers: a.GroupMembers, PlaySupported: a.Features&featurePlayMedia != 0, Features: a.Features}, nil
 }
