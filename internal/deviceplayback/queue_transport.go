@@ -80,6 +80,7 @@ func (s *Service) queueTransport(ctx context.Context, d *queueDevice, owner stri
 			consumeCurrent(&q)
 			q.State, q.StatusReason = "idle", ""
 		case "start", "skip":
+			previous := q
 			if c.Action == "skip" {
 				consumeCurrent(&q)
 			}
@@ -93,7 +94,11 @@ func (s *Service) queueTransport(ctx context.Context, d *queueDevice, owner stri
 			if err := s.reserveQueue(d); err != nil {
 				return QueueSnapshot{}, err
 			}
+			var source handoffSource
 			route, err := s.preflight(ctx, d.target, "")
+			if errors.Is(err, ErrBusy) && c.Action == "skip" {
+				route, source, err = s.recoverPausedSkip(ctx, d, owner, previous)
+			}
 			if err != nil {
 				s.releaseQueue(d)
 				return QueueSnapshot{}, err
@@ -103,7 +108,7 @@ func (s *Service) queueTransport(ctx context.Context, d *queueDevice, owner stri
 				s.releaseQueue(d)
 				return QueueSnapshot{}, err
 			}
-			s.launchQueue(d, owner, q, route, handoffSource{})
+			s.launchQueue(d, owner, q, route, source)
 			return q, nil
 		default:
 			return QueueSnapshot{}, ErrBusy
@@ -382,14 +387,17 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, startDeadline, expire
 		next.idleWithoutMedia() && sameOriginPlaybackURL(next.ContentID, run.link.URL) && run.progress.last.hasContent(run.link.URL)
 	naturalEnd := next.State == "idle" && run.item != "" && run.control == "" && (matching || next.ContentID == "" || staleIdle) &&
 		run.progress.naturalEnd(next, matching, now, s.observeInterval)
-	// A confirmed stop can consume the current item without starting another.
-	// An unrelated active source or an ambiguous skip still cannot advance it.
-	stopped := run.control == "stop" && staleIdle
+	// An acknowledged stop or skip can leave a stale URI on an idle speaker.
+	// A subsequent play still rechecks that the speaker has no active media.
+	stopped := (run.control == "stop" || run.control == "skip") && staleIdle
 	if !matching && next.ContentID != "" && !(staleIdle && naturalEnd) && !stopped {
 		s.abandonQueue(d, run, &q, "held", "source_changed", true)
 		return false
 	}
-	if idleForPlay(next) {
+	// Some Sonos transports acknowledge a stop but expose paused at zero.
+	// Only advance an explicit skip while the exact owned grant still matches.
+	pausedSkip := run.control == "skip" && matching && next.pausedAtStart() && len(q.Items) > 1
+	if idleForPlay(next) || pausedSkip {
 		if run.item == "" {
 			// Preserve the historical one-shot outcome without authorizing a
 			// subsequent command based on that less stringent heuristic.
@@ -413,7 +421,7 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, startDeadline, expire
 				outcome = "skipped"
 			}
 			s.finishRun(run, outcome)
-			s.advanceQueue(d, run, &q, run.control, handoffSource{recheck: true, contentID: next.ContentID})
+			s.advanceQueue(d, run, &q, run.control, handoffSource{recheck: true, contentID: next.ContentID, staleIdle: staleIdle, pausedReset: pausedSkip})
 		} else if naturalEnd {
 			s.finishRun(run, "completed")
 			s.advanceQueue(d, run, &q, "completed", handoffSource{recheck: true, contentID: next.ContentID, staleIdle: staleIdle})
