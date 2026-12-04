@@ -41,7 +41,7 @@ func deviceQueueObject(q deviceplayback.QueueSnapshot) object {
 }
 
 func registerDeviceQueue(s *mcp.Server, devices *deviceplayback.Service) {
-	add(s, "get_device_queue", "Read your Wavelength queue for a single room or a synchronized set. Supply exactly one of target or legacy device_id. This does not group speakers or start playback.", false, false, func(ctx context.Context, in getDeviceQueueInput) (object, error) {
+	addWithSchema(s, "get_device_queue", "Read your Wavelength queue for a single room or a synchronized set. Supply exactly one of target or legacy device_id. This does not group speakers or start playback.", false, false, roomInputSchema[getDeviceQueueInput](), func(ctx context.Context, in getDeviceQueueInput) (object, error) {
 		user, err := auth.PersonalID(ctx, false)
 		if err != nil {
 			return nil, err
@@ -57,7 +57,7 @@ func registerDeviceQueue(s *mcp.Server, devices *deviceplayback.Service) {
 		return deviceQueueObject(q), nil
 	})
 	open := true
-	mcp.AddTool(s, &mcp.Tool{Name: "update_device_queue", Description: "Edit a Wavelength room or synchronized-room queue, or control its playback. Supply target or legacy device_id; prefer operation over legacy action. Queue edits do not group speakers or start idle playback. Start can group and play aloud; use transport only for an explicitly requested speaker action. Requires wavelength:write and wavelength:stream.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &open, OpenWorldHint: &open}}, func(ctx context.Context, _ *mcp.CallToolRequest, in updateDeviceQueueInput) (*mcp.CallToolResult, object, error) {
+	mcp.AddTool(s, &mcp.Tool{Name: "update_device_queue", Description: "Edit a Wavelength room or synchronized-room queue, or control its playback. Supply target or legacy device_id; prefer operation over legacy action. Queue edits do not group speakers or start idle playback. Start can group and play aloud; use transport only for an explicitly requested speaker action. Requires wavelength:write and wavelength:stream.", InputSchema: roomInputSchema[updateDeviceQueueInput](), Annotations: &mcp.ToolAnnotations{DestructiveHint: &open, OpenWorldHint: &open}}, func(ctx context.Context, _ *mcp.CallToolRequest, in updateDeviceQueueInput) (*mcp.CallToolResult, object, error) {
 		user, err := auth.PersonalID(ctx, true)
 		if err == nil {
 			err = auth.RequireScope(ctx, auth.ScopeStream)

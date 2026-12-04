@@ -66,7 +66,7 @@ func registerDevicePlayback(s *mcp.Server, devices *deviceplayback.Service) {
 		return object{"devices": out}, nil
 	})
 	open, nondestructive := true, false
-	mcp.AddTool(s, &mcp.Tool{Name: "play_on_device", Description: "Play one library track aloud in one room or a synced set through Home Assistant. Supply exactly one of target or legacy device_id. Selecting multiple rooms may group those rooms; only act when explicitly requested. Does not change volume or the Wavelength queue. An unconfirmed result does not prove playback failed. Requires wavelength:write and wavelength:stream.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &nondestructive, OpenWorldHint: &open}}, func(ctx context.Context, _ *mcp.CallToolRequest, in playOnDeviceInput) (*mcp.CallToolResult, object, error) {
+	mcp.AddTool(s, &mcp.Tool{Name: "play_on_device", Description: "Play one library track aloud in one room or a synced set through Home Assistant. Supply exactly one of target or legacy device_id. Selecting multiple rooms may group those rooms; only act when explicitly requested. Does not change volume or the Wavelength queue. An unconfirmed result does not prove playback failed. Requires wavelength:write and wavelength:stream.", InputSchema: roomInputSchema[playOnDeviceInput](), Annotations: &mcp.ToolAnnotations{DestructiveHint: &nondestructive, OpenWorldHint: &open}}, func(ctx context.Context, _ *mcp.CallToolRequest, in playOnDeviceInput) (*mcp.CallToolResult, object, error) {
 		user, err := auth.PersonalID(ctx, true)
 		if err == nil {
 			err = auth.RequireScope(ctx, auth.ScopeStream)

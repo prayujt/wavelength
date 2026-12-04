@@ -124,6 +124,51 @@ that expose a start position and duration but do not update position continuousl
 a consistent idle transition can advance the queue without crediting estimated
 listening time. Each observed start gets a separate session for the queue owner.
 
+## Rooms and synchronized playback
+
+Use `ListPlaybackRooms` or MCP `list_playback_rooms` to discover locations and
+their rooms. A configured speaker is a room endpoint; the API uses its public
+Wavelength ID, never an HA entity ID. For `PlayOnDevice`, `GetDeviceQueue`, and
+`UpdateDeviceQueue`, pass one `target` with the IDs of one to eight distinct rooms
+in the same location. Room order does not change the queue identity. A one-room
+target uses the same queue as the legacy `device_id`; do not send both forms.
+For a synchronized selection, keep passing the room list instead of copying
+the opaque queue `device_id` back into a request.
+
+The same room set shares one transport and one queue for the signed-in listener.
+Listing, selecting and editing do not group any speakers. An explicit play or
+queue start can use Home Assistant's native grouping and sends one stream to the
+group coordinator, not a simultaneous play command to each speaker. Volume stays
+independent of this API. Wavelength does not take over rooms with an active
+external source or an incompatible group; it holds the queue if the destination
+changes while it is playing. Overlapping targets cannot play independently at
+the same time. The local player and native Sonos queues are separate.
+
+For MCP, read with `get_device_queue` and this input:
+
+```json
+{"target":{"room_ids":["bedroom","living-room"]}}
+```
+
+To add three copies, use `update_device_queue` with the returned revision:
+
+```json
+{
+  "target": {"room_ids": ["bedroom", "living-room"]},
+  "expected_revision": "0",
+  "request_id": "example-add-three",
+  "operation": {"place": {"placement": "end", "tracks": [{"track_id": "LOCAL_TRACK_ID", "copies": 3}]}}
+}
+```
+
+To start that queue, reread and use `"operation":{"transport":{"action":"start"}}`
+with a new request ID. Other structured operations are `move`, `remove`,
+`repeat`, `clear`, and `seek`; supply exactly one. Connect uses protobuf's
+`PlaybackQueueOperation` oneof, with enums for placement, repeat and transport.
+The old flat action parameters remain accepted, but cannot be mixed with the
+structured form. Retry an uncertain mutation with the identical operation and
+request ID; do not interpret acceptance as verified playback.
+
 ## Breaking MCP changes
 
 Use `play_on_device` instead of minting an MCP playback URL and reporting start,
