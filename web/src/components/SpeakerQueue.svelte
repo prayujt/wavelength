@@ -4,6 +4,7 @@
   import { ArrowDown, ArrowUp, X } from '@lucide/svelte';
   import type { DeviceQueue } from '../gen/wavelength/v1/deviceplayback_pb';
   import { duration } from '../lib/format';
+  import { roomQueueOperation } from '../lib/room-queue-operation';
   import { api } from '../lib/session.svelte';
   import {
     copiesValid,
@@ -11,18 +12,19 @@
     pendingItems,
     queueRequest,
     type QueueAction,
+    type SpeakerSelector,
   } from '../lib/speaker-queue';
   import Notice from './Notice.svelte';
 
   let {
-    deviceId,
+    selector,
     name,
     trackId,
     title,
     disabled,
     onBusyChange,
   }: {
-    deviceId: string;
+    selector: SpeakerSelector;
     name: string;
     trackId?: string;
     title?: string;
@@ -89,10 +91,9 @@
     unavailable = false;
     queue = undefined;
     try {
-      queue = await api.devicePlayback.getDeviceQueue(
-        { deviceId },
-        { signal: controller.signal },
-      );
+      queue = await api.devicePlayback.getDeviceQueue(selector, {
+        signal: controller.signal,
+      });
     } catch (cause) {
       if (controller.signal.aborted) return;
       const code = ConnectError.from(cause).code;
@@ -108,7 +109,14 @@
 
   function run(action: QueueAction) {
     if (blocked || !queue) return;
-    void send(queueRequest(queue, action, crypto.randomUUID()));
+    void send(
+      queueRequest(
+        selector,
+        queue.revision,
+        selector.target ? { operation: roomQueueOperation(action) } : action,
+        crypto.randomUUID(),
+      ),
+    );
   }
 
   async function send(request: ReturnType<typeof queueRequest>) {
@@ -254,7 +262,12 @@
             const repeatMode = select.value;
             // Let the server snapshot, not the native select, reflect the result.
             select.value = queue?.repeatMode || 'off';
-            run({ action: 'set_repeat', repeatMode });
+            if (
+              repeatMode === 'off' ||
+              repeatMode === 'one' ||
+              repeatMode === 'all'
+            )
+              run({ action: 'set_repeat', repeatMode });
           }}
         >
           <option value="off">Off</option>

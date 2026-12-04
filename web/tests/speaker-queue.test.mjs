@@ -41,7 +41,8 @@ test('queue mutations capture the destination, exact revision and request ID', (
     tracks: [{ trackId: 'copied', copies: 3 }],
   };
   const request = queueRequest(
-    { deviceId: 'office', revision: 'opaque:0' },
+    { deviceId: 'office' },
+    'opaque:0',
     command,
     'request-1',
   );

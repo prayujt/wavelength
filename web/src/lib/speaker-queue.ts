@@ -1,4 +1,16 @@
-import type { DeviceQueue } from '../gen/wavelength/v1/deviceplayback_pb';
+import type { MessageInitShape } from '@bufbuild/protobuf';
+import type {
+  DeviceQueue,
+  PlaybackQueueOperationSchema,
+} from '../gen/wavelength/v1/deviceplayback_pb';
+
+export type SpeakerSelector =
+  | { deviceId: string; target?: never }
+  | { target: { roomIds: string[] }; deviceId?: never };
+
+export type RoomQueueOperation = MessageInitShape<
+  typeof PlaybackQueueOperationSchema
+>;
 
 export type QueueAction =
   | {
@@ -7,7 +19,7 @@ export type QueueAction =
     }
   | { action: 'move'; itemId: string; beforeItemId: string }
   | { action: 'remove'; itemId: string }
-  | { action: 'set_repeat'; repeatMode: string }
+  | { action: 'set_repeat'; repeatMode: 'off' | 'one' | 'all' }
   | { action: 'seek'; positionMs: bigint }
   | { action: 'clear' | 'start' | 'pause' | 'resume' | 'skip' | 'stop' };
 
@@ -40,13 +52,14 @@ export function moveItem(
 }
 
 export function queueRequest(
-  queue: DeviceQueue,
-  command: QueueAction,
+  selector: SpeakerSelector,
+  revision: string,
+  command: QueueAction | { operation: RoomQueueOperation },
   requestId: string,
 ) {
   return {
-    deviceId: queue.deviceId,
-    expectedRevision: queue.revision,
+    ...selector,
+    expectedRevision: revision,
     requestId,
     ...command,
   };
