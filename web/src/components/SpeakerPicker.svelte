@@ -24,6 +24,8 @@
   let roomIds = $state<string[]>([]);
   let sending = $state(false);
   let queueBusy = $state(false);
+  // Keep uncertain native clears tied to their original room across reselection.
+  const nativeClearRequests = new Map<string, string>();
   const busy = $derived(sending || queueBusy);
   const selected = $derived.by(() => {
     if (locations) {
@@ -236,6 +238,7 @@
           name={selected.name}
           {trackId}
           {title}
+          {nativeClearRequests}
           disabled={sending}
           onBusyChange={(value) => (queueBusy = value)}
         />

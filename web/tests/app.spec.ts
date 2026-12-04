@@ -2459,6 +2459,10 @@ test('controls remote transport and asks before clearing upcoming tracks', async
   await expect(
     dialog.getByText('No upcoming tracks.', { exact: true }),
   ).toBeVisible();
+  await expect(dialog.getByText('Playing · Remote Song · 0:42')).toBeVisible();
+  await expect(
+    dialog.getByRole('button', { name: 'Clear Sonos queue' }),
+  ).toHaveCount(0);
   expect(
     writes.map(({ requestId, ...request }) => {
       expect(requestId).toEqual(expect.any(String));
@@ -2506,6 +2510,189 @@ async function mockRooms(page: Page) {
     }),
   );
 }
+
+test('clears only the selected room’s Sonos queue after confirmation', async ({
+  page,
+}) => {
+  await signedIn(page, true);
+  await mockRooms(page);
+  await page.route('**/wavelength.v1.UserDataService/GetQueue', (route) =>
+    route.fulfill({
+      json: { queue: { trackIds: [track.id], currentTrackId: track.id } },
+    }),
+  );
+  await page.route(`${devicePlayback}/GetDeviceQueue`, (route) =>
+    route.fulfill({
+      json: {
+        deviceId: 'opaque-queue-id',
+        revision: 'pending-v1',
+        state: 'idle',
+        items: [speakerItem('wavelength-entry', 'Saved in Wavelength')],
+      },
+    }),
+  );
+  const writes: unknown[] = [];
+  let allowResponse!: () => void;
+  const responseReady = new Promise<void>(
+    (resolve) => (allowResponse = resolve),
+  );
+  await page.route(`${devicePlayback}/ClearNativeQueue`, async (route) => {
+    writes.push(route.request().postDataJSON());
+    await responseReady;
+    await route.fulfill({
+      json: { status: 'NATIVE_QUEUE_CLEAR_STATUS_ACKNOWLEDGED' },
+    });
+  });
+
+  // Restoring paused playback persists its initial queue before speaker actions.
+  const restored = page.waitForResponse(
+    '**/wavelength.v1.UserDataService/SaveQueue',
+  );
+  await page.goto('/');
+  await restored;
+  await expect(page.locator('.now-playing strong')).toHaveText(track.title);
+  const unexpected: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (
+      /\/(?:UpdateDeviceQueue|SaveQueue|RecordPlay|PlayOnDevice)$/.test(path) ||
+      path.includes('.ListeningService/')
+    )
+      unexpected.push(path);
+  });
+  await page.getByRole('button', { name: 'Speakers', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Play on speaker' });
+  const kitchen = dialog.getByRole('checkbox', { name: 'Kitchen' });
+  const den = dialog.getByRole('checkbox', { name: 'Den' });
+  const clear = dialog.getByRole('button', { name: 'Clear Sonos queue' });
+  const confirm = dialog.getByRole('button', {
+    name: 'Confirm Sonos queue clear',
+  });
+  await expect(clear).toHaveCount(0);
+  await kitchen.check();
+  await clear.click();
+  await expect(
+    dialog.getByText(/Clear the entire Sonos queue for Kitchen \(Home\)\?/),
+  ).toContainText(
+    'items added in the Sonos app. It won’t change Wavelength queue items or reset Now Playing. The room must be idle and ungrouped.',
+  );
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  await clear.click();
+  await den.check();
+  await expect(clear).toHaveCount(0);
+  await expect(confirm).toHaveCount(0);
+  expect(writes).toEqual([]);
+
+  await den.uncheck();
+  await expect(dialog.getByText('Saved in Wavelength')).toBeVisible();
+  await clear.click();
+  try {
+    await confirm.click();
+    await expect(dialog.getByText(/Sending Sonos queue clear/)).toBeVisible();
+    await expect(den).toBeDisabled();
+    await expect(clear).toBeDisabled();
+    await expect(
+      dialog.getByRole('button', { name: 'Play on speaker', exact: true }),
+    ).toBeDisabled();
+    await expect(
+      dialog.getByRole('button', { name: 'Clear upcoming' }),
+    ).toBeDisabled();
+  } finally {
+    allowResponse();
+  }
+  await expect(
+    dialog.getByRole('region', { name: 'Sonos queue' }).getByRole('status'),
+  ).toHaveText(
+    'Home Assistant acknowledged the clear request. The Sonos queue contents were not verified.',
+  );
+  expect(writes).toEqual([
+    {
+      target: { roomIds: ['kitchen'] },
+      requestId: expect.stringMatching(/^[\da-f-]{36}$/),
+    },
+  ]);
+  await expect(dialog.getByText('Saved in Wavelength')).toBeVisible();
+  await expect(
+    dialog.getByRole('button', { name: 'Clear upcoming' }),
+  ).toBeEnabled();
+
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('.now-playing strong')).toHaveText(track.title);
+  await expect(
+    page.getByRole('button', { name: 'Play', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Show queue' }).click();
+  await expect(
+    page
+      .getByRole('complementary', { name: 'Playback queue' })
+      .getByRole('button', { name: track.title, exact: true }),
+  ).toBeVisible();
+  expect(unexpected).toEqual([]);
+});
+
+test('reports rejected and unconfirmed Sonos clears without replaying them automatically', async ({
+  page,
+}) => {
+  await signedIn(page, true);
+  await mockRooms(page);
+  await page.route(`${devicePlayback}/GetDeviceQueue`, (route) =>
+    route.fulfill({ json: { revision: 'empty', state: 'idle', items: [] } }),
+  );
+  const writes: Record<string, unknown>[] = [];
+  await page.route(`${devicePlayback}/ClearNativeQueue`, (route) => {
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 2)
+      return route.fulfill({ status: 503, json: { code: 'unavailable' } });
+    return route.fulfill({
+      json: {
+        status:
+          writes.length === 1
+            ? 'NATIVE_QUEUE_CLEAR_STATUS_REJECTED'
+            : 'NATIVE_QUEUE_CLEAR_STATUS_UNCONFIRMED',
+      },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Speakers', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Speakers' });
+  const studio = dialog.getByRole('checkbox', { name: 'Studio' });
+  await studio.check();
+  await expect(dialog.getByText('No upcoming tracks.')).toBeVisible();
+  await expect(
+    dialog.getByRole('button', { name: 'Clear upcoming' }),
+  ).toBeDisabled();
+  const sonos = dialog.getByRole('region', { name: 'Sonos queue' });
+  const clear = sonos.getByRole('button', { name: 'Clear Sonos queue' });
+  const confirm = sonos.getByRole('button', {
+    name: 'Confirm Sonos queue clear',
+  });
+  const unconfirmed =
+    'Could not confirm the Sonos queue clear. Check the Sonos app before trying again.';
+  await clear.click();
+  await confirm.click();
+  await expect(sonos.getByRole('alert')).toHaveText(
+    'The Sonos queue clear was rejected. Make sure the room is idle and ungrouped.',
+  );
+  expect(writes).toHaveLength(1);
+
+  await clear.click();
+  await confirm.click();
+  await expect(sonos.getByRole('alert')).toHaveText(unconfirmed);
+  expect(writes).toHaveLength(2);
+  expect(writes[1].requestId).not.toBe(writes[0].requestId);
+
+  await studio.uncheck();
+  await studio.check();
+  await clear.click();
+  await confirm.click();
+  await expect(sonos.getByRole('alert')).toHaveText(unconfirmed);
+  expect(writes).toEqual([
+    { target: { roomIds: ['studio'] }, requestId: expect.any(String) },
+    { target: { roomIds: ['studio'] }, requestId: expect.any(String) },
+    writes[1],
+  ]);
+});
 
 test('room selection is silent and only retries explicit playback for the same target', async ({
   page,
