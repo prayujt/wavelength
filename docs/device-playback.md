@@ -146,7 +146,9 @@ group coordinator, not a simultaneous play command to each speaker. Volume stays
 independent of this API. Wavelength does not take over rooms with an active
 external source or an incompatible group; it holds the queue if the destination
 changes while it is playing. Overlapping targets cannot play independently at
-the same time. The local player and native Sonos queues are separate.
+the same time. Stopping Wavelength playback does not undo a Home Assistant
+group. To play those rooms independently again, ungroup them in Home Assistant
+or Sonos first. The local player and native Sonos queues are separate.
 
 For MCP, read with `get_device_queue` and this input:
 
