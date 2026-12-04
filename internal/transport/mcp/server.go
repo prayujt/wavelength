@@ -189,8 +189,12 @@ func Handler(lib *library.Library, data *userdata.Service, manager *auth.Manager
 }
 
 func add[In any](s *mcp.Server, name, description string, write, destructive bool, run func(context.Context, In) (object, error)) {
+	addWithSchema(s, name, description, write, destructive, nil, run)
+}
+
+func addWithSchema[In any](s *mcp.Server, name, description string, write, destructive bool, schema any, run func(context.Context, In) (object, error)) {
 	closed := false
-	mcp.AddTool(s, &mcp.Tool{Name: name, Description: description, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: !write, DestructiveHint: &destructive, OpenWorldHint: &closed}},
+	mcp.AddTool(s, &mcp.Tool{Name: name, Description: description, InputSchema: schema, Annotations: &mcp.ToolAnnotations{ReadOnlyHint: !write, DestructiveHint: &destructive, OpenWorldHint: &closed}},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, object, error) {
 			if _, err := auth.PersonalID(ctx, write); err != nil {
 				return toolError(err), nil, nil
@@ -232,8 +236,10 @@ func toolError(err error) *mcp.CallToolResult {
 		message = "The requested item was not found."
 	case errors.Is(err, deviceplayback.ErrDisabled), errors.Is(err, deviceplayback.ErrForbidden),
 		errors.Is(err, deviceplayback.ErrInvalid), errors.Is(err, deviceplayback.ErrBusy),
-		errors.Is(err, deviceplayback.ErrNotFound), errors.Is(err, deviceplayback.ErrUnavailable):
+		errors.Is(err, deviceplayback.ErrNotFound), errors.Is(err, deviceplayback.ErrUnavailable), errors.Is(err, deviceplayback.ErrUnsupported):
 		message = err.Error()
+	case errors.Is(err, deviceplayback.ErrConflict):
+		message = "Queue revision or request ID conflicts. Read the target's queue before making a new edit."
 	case errors.Is(err, context.Canceled):
 		message = "Operation cancelled."
 	}

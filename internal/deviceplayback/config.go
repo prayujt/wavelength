@@ -22,7 +22,8 @@ type Device struct {
 
 type target struct {
 	Device
-	entity string
+	entity  string   // single-room target
+	members []string // grouped target, in canonical public room ID order
 }
 
 var (

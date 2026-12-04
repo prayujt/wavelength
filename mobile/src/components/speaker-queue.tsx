@@ -2,12 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { ArrowDown, ArrowUp, Minus, Plus, Trash2 } from 'lucide-react-native';
-import type { DeviceQueue, PlaybackDevice } from '../gen/wavelength/v1/deviceplayback_pb';
+import type { DeviceQueue } from '../gen/wavelength/v1/deviceplayback_pb';
+import type { PlaybackDestination } from '../core/playback-destination';
 import { clock } from '../core/queue';
 import {
   moveQueueItem,
+  nextRepeatMode,
+  queueCommand,
   seekPosition,
   speakerQueueError,
+  type QueueCommand,
   type QueueEdit,
   type QueueTrackAction,
 } from '../core/speaker-queue';
@@ -16,31 +20,28 @@ import { color } from '../lib/theme';
 import { Button, IconButton, Txt } from './ui';
 
 type TrackIntent = { action: QueueTrackAction; trackId: string };
-type QueueCommand = QueueEdit & { deviceId: string; expectedRevision: string; requestId: string };
-
-const trackLabels = {
-  append: 'Add to speaker queue',
-  insert_next: 'Play next on speaker',
-  replace: 'Replace pending speaker queue',
-};
-const repeatOptions = ['off', 'one', 'all'];
 
 export function SpeakerQueue({
-  device,
+  destination,
   track,
   bottom,
   onSending,
-  onChangeSpeaker,
+  onChangeDestination,
   onDone,
 }: {
-  device: PlaybackDevice;
+  destination: PlaybackDestination;
   track?: TrackIntent;
   bottom?: number;
   onSending: (sending: boolean) => void;
-  onChangeSpeaker: () => void;
+  onChangeDestination: () => void;
   onDone: () => void;
 }) {
   const api = useAPI();
+  const { address, kind, name, locationName } = destination;
+  const legacy = kind === 'speaker';
+  const subject = kind === 'synced' ? 'synced rooms' : kind;
+  const queueName = kind === 'synced' ? 'Synced queue' : legacy ? 'Speaker queue' : 'Room queue';
+  const queueLabel = queueName.toLowerCase();
   const [queue, setQueue] = useState<DeviceQueue>();
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -59,12 +60,12 @@ export function SpeakerQueue({
     const abort = new AbortController();
     reading.current = true;
     void api.devicePlayback
-      .getDeviceQueue({ deviceId: device.id }, { signal: abort.signal, timeoutMs: 10000 })
+      .getDeviceQueue(address, { signal: abort.signal, timeoutMs: 10000 })
       .then((result) => {
         if (!abort.signal.aborted) setQueue(result);
       })
       .catch((error: unknown) => {
-        if (!abort.signal.aborted) setLoadError(speakerQueueError(error).message);
+        if (!abort.signal.aborted) setLoadError(speakerQueueError(error, false, kind).message);
       })
       .finally(() => {
         if (!abort.signal.aborted) {
@@ -73,7 +74,7 @@ export function SpeakerQueue({
         }
       });
     return () => abort.abort();
-  }, [api, attempt, device.id]);
+  }, [api, attempt, address, kind]);
 
   function reload(message = '') {
     reading.current = true;
@@ -97,17 +98,7 @@ export function SpeakerQueue({
     let command = retry;
     try {
       if (!command && edit) {
-        command = {
-          tracks: [],
-          itemId: '',
-          beforeItemId: '',
-          repeatMode: '',
-          positionMs: 0n,
-          ...edit,
-          deviceId: device.id,
-          expectedRevision: queue.revision,
-          requestId: Crypto.randomUUID(),
-        };
+        command = queueCommand(destination, queue.revision, Crypto.randomUUID(), edit);
       }
       if (!command) return;
       const snapshot = await api.devicePlayback.updateDeviceQueue(command, { timeoutMs: 30000 });
@@ -118,12 +109,12 @@ export function SpeakerQueue({
         setSubmitted(true);
         setNotice(
           track.action === 'replace'
-            ? `Pending queue replaced on ${device.name}.`
-            : `${copies === 1 ? '1 copy' : `${copies} copies`} added to the queue on ${device.name}.`,
+            ? `Pending queue replaced on ${name}.`
+            : `${copies === 1 ? '1 copy' : `${copies} copies`} added to the queue on ${name}.`,
         );
       }
     } catch (error) {
-      const failure = speakerQueueError(error, true);
+      const failure = speakerQueueError(error, true, kind);
       if (failure.refresh) reload(failure.message);
       else {
         setRetry(failure.retry ? command : undefined);
@@ -138,9 +129,18 @@ export function SpeakerQueue({
 
   const blocked = loading || sending || !!retry || !!confirm || !queue?.revision;
   const current = queue?.items.find((item) => item.id === queue.currentItemId);
+  const hasPending = queue?.items.some((item) => item.id !== queue.currentItemId);
   const active = queue?.state === 'playing' || queue?.state === 'paused';
   const position = seekPosition(seconds);
-  const trackEdit = track && { action: track.action, tracks: [{ trackId: track.trackId, copies }] };
+  const trackEdit: QueueEdit | undefined = track && {
+    action: track.action,
+    tracks: [{ trackId: track.trackId, copies }],
+  };
+  const trackLabels = {
+    append: `Add to ${queueLabel}`,
+    insert_next: `Play next on ${subject}`,
+    replace: `Replace pending ${queueLabel}`,
+  };
 
   return (
     <ScrollView
@@ -149,21 +149,26 @@ export function SpeakerQueue({
       keyboardShouldPersistTaps="handled"
     >
       <Txt accessibilityRole="header" size={20} weight="display">
-        {device.name} · Speaker queue
+        {name} · {queueName}
       </Txt>
       <Txt muted size={13}>
-        {device.locationName} · Separate from playback and the queue on this device.
+        {locationName} · Separate from playback and the queue on this device.
       </Txt>
+      {kind === 'synced' && (
+        <Txt muted size={13}>
+          These rooms play together when you start the synced queue.
+        </Txt>
+      )}
       <View style={s.controls}>
         <Button
-          title="Change speaker"
+          title={legacy ? 'Change speaker' : 'Change rooms'}
           small
           secondary
           disabled={sending}
-          onPress={onChangeSpeaker}
+          onPress={onChangeDestination}
         />
         <Button
-          title={retry ? 'Reload to check queue' : 'Refresh speaker queue'}
+          title={retry ? 'Reload to check queue' : `Refresh ${queueLabel}`}
           small
           secondary
           disabled={loading || sending}
@@ -172,23 +177,23 @@ export function SpeakerQueue({
       </View>
       <View aria-live="polite" accessibilityLiveRegion="polite" style={{ gap: 4 }}>
         {!!notice && <Txt>{notice}</Txt>}
-        {loading && <Txt muted>Loading speaker queue…</Txt>}
+        {loading && <Txt muted>Loading {queueLabel}…</Txt>}
         {!!loadError && <Txt>{loadError}</Txt>}
-        {sending && <Txt muted>Sending speaker queue request…</Txt>}
+        {sending && <Txt muted>Sending {queueLabel} request…</Txt>}
       </View>
       {retry && <Button title="Retry same request" disabled={sending} onPress={() => send()} />}
       {queue && (
         <>
           <View style={s.card}>
             <Txt weight="bold">
-              {queue.state ? `State: ${queue.state.replaceAll('_', ' ')}` : 'Speaker queue'}
+              {queue.state ? `State: ${queue.state.replaceAll('_', ' ')}` : queueName}
               {current ? ` · ${current.title || 'Current song'}` : ''}
             </Txt>
             {!!queue.statusReason && <Txt muted>{queue.statusReason.replaceAll('_', ' ')}</Txt>}
             {!!current && (
               <Txt muted>Last reported position: {clock(Number(queue.positionMs) / 1000)}</Txt>
             )}
-            {!queue.items.length && <Txt muted>This speaker queue is empty.</Txt>}
+            {!queue.items.length && <Txt muted>This {queueLabel} is empty.</Txt>}
           </View>
           {track && trackEdit && !submitted && (
             <View style={s.card}>
@@ -222,7 +227,7 @@ export function SpeakerQueue({
               <View style={s.controls}>
                 {queue.state === 'playing' ? (
                   <Button
-                    title="Pause speaker"
+                    title={`Pause ${subject}`}
                     small
                     secondary
                     disabled={blocked}
@@ -230,7 +235,7 @@ export function SpeakerQueue({
                   />
                 ) : queue.state === 'paused' ? (
                   <Button
-                    title="Resume speaker"
+                    title={`Resume ${subject}`}
                     small
                     secondary
                     disabled={blocked}
@@ -238,7 +243,7 @@ export function SpeakerQueue({
                   />
                 ) : (
                   <Button
-                    title="Start speaker queue"
+                    title={`Start ${queueLabel}`}
                     small
                     secondary
                     disabled={blocked || !queue.items.length}
@@ -246,14 +251,14 @@ export function SpeakerQueue({
                   />
                 )}
                 <Button
-                  title="Skip on speaker"
+                  title={`Skip on ${subject}`}
                   small
                   secondary
                   disabled={blocked || !active}
                   onPress={() => send({ action: 'skip' })}
                 />
                 <Button
-                  title="Stop speaker"
+                  title={`Stop ${subject}`}
                   small
                   secondary
                   disabled={blocked || !active}
@@ -262,32 +267,29 @@ export function SpeakerQueue({
               </View>
               <View style={s.controls}>
                 <Button
-                  title={`Speaker repeat: ${queue.repeatMode || 'off'}`}
+                  title={`${legacy ? 'Speaker repeat' : 'Repeat'}: ${queue.repeatMode || 'off'}`}
                   small
                   secondary
                   disabled={blocked}
                   onPress={() =>
                     send({
                       action: 'set_repeat',
-                      repeatMode:
-                        repeatOptions[
-                          (repeatOptions.indexOf(queue.repeatMode) + 1) % repeatOptions.length
-                        ],
+                      repeatMode: nextRepeatMode(queue.repeatMode),
                     })
                   }
                 />
                 <Button
-                  title="Clear speaker queue"
+                  title={legacy ? 'Clear speaker queue' : 'Clear pending songs'}
                   small
                   secondary
-                  disabled={blocked || !queue.items.length}
+                  disabled={blocked || !(legacy ? queue.items.length : hasPending)}
                   onPress={() => setConfirm('clear')}
                 />
               </View>
               {active && (
                 <View style={s.controls}>
                   <TextInput
-                    accessibilityLabel="Speaker position in seconds"
+                    accessibilityLabel="Playback position in seconds"
                     placeholder="Seconds"
                     placeholderTextColor={color.muted}
                     keyboardType="number-pad"
@@ -298,11 +300,14 @@ export function SpeakerQueue({
                     style={s.input}
                   />
                   <Button
-                    title="Seek on speaker"
+                    title={`Seek on ${subject}`}
                     small
                     secondary
                     disabled={blocked || position === undefined}
-                    onPress={() => send({ action: 'seek', positionMs: position })}
+                    onPress={() => {
+                      if (position !== undefined)
+                        void send({ action: 'seek', positionMs: position });
+                    }}
                   />
                 </View>
               )}
@@ -311,12 +316,18 @@ export function SpeakerQueue({
           {confirm && (
             <View style={s.card}>
               <Txt weight="bold">
-                {confirm === 'clear' ? 'Clear the speaker queue?' : 'Replace all pending entries?'}
+                {confirm === 'clear'
+                  ? legacy
+                    ? 'Clear the speaker queue?'
+                    : 'Clear all pending songs?'
+                  : 'Replace all pending entries?'}
               </Txt>
               <Txt muted>
                 {confirm === 'clear'
-                  ? `This clears the queue on ${device.name}, not the queue on this device.`
-                  : `This replaces the pending songs on ${device.name}, not the current song.`}
+                  ? legacy
+                    ? `This clears the queue on ${name}, not the queue on this device.`
+                    : `This clears the pending songs on ${name}, not the current song.`
+                  : `This replaces the pending songs on ${name}, not the current song.`}
               </Txt>
               <View style={s.controls}>
                 <Button title="Cancel" small secondary onPress={() => setConfirm(undefined)} />
@@ -345,7 +356,7 @@ export function SpeakerQueue({
                   <View style={s.controls}>
                     <IconButton
                       icon={ArrowUp}
-                      label={`Move speaker song ${index + 1} up`}
+                      label={`Move ${legacy ? 'speaker ' : ''}song ${index + 1} up`}
                       disabled={
                         blocked || index === 0 || queue.items[index - 1].id === queue.currentItemId
                       }
@@ -353,7 +364,7 @@ export function SpeakerQueue({
                     />
                     <IconButton
                       icon={ArrowDown}
-                      label={`Move speaker song ${index + 1} down`}
+                      label={`Move ${legacy ? 'speaker ' : ''}song ${index + 1} down`}
                       disabled={
                         blocked ||
                         index === queue.items.length - 1 ||
@@ -363,7 +374,7 @@ export function SpeakerQueue({
                     />
                     <IconButton
                       icon={Trash2}
-                      label={`Remove speaker song ${index + 1}`}
+                      label={`Remove ${legacy ? 'speaker ' : ''}song ${index + 1}`}
                       disabled={blocked}
                       onPress={() => send({ action: 'remove', itemId: item.id })}
                     />

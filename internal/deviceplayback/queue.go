@@ -81,7 +81,7 @@ func (s *Service) queueDevice(owner, id string) (*queueDevice, error) {
 	if !publicID.MatchString(id) {
 		return nil, ErrInvalid
 	}
-	d := s.queues[id]
+	d := s.lookupTarget(id)
 	if d == nil {
 		return nil, ErrNotFound
 	}
@@ -277,8 +277,8 @@ func (s *Service) adoptDirect(ctx context.Context, d *queueDevice, owner string,
 			current.Title, current.Artist = meta.Title, meta.Artist
 		}
 	}
-	before, err := s.provider.state(ctx, d.entity)
-	if err != nil || before.Grouped || before.State != "playing" || !before.hasContent(run.link.URL) {
+	before, err := s.observeRoute(ctx, d.target, run.route)
+	if err != nil || before.State != "playing" || !before.hasContent(run.link.URL) {
 		return false
 	}
 	q.Items = insertItems(q.Items, 0, []QueueItem{current})

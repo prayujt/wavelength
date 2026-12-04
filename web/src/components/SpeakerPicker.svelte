@@ -1,7 +1,10 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { Code, ConnectError } from '@connectrpc/connect';
-  import type { PlaybackDevice } from '../gen/wavelength/v1/deviceplayback_pb';
+  import type {
+    PlaybackDevice,
+    PlaybackLocation,
+  } from '../gen/wavelength/v1/deviceplayback_pb';
   import { api } from '../lib/session.svelte';
   import Modal from './Modal.svelte';
   import Notice from './Notice.svelte';
@@ -13,20 +16,46 @@
     close,
   }: { trackId?: string; title?: string; close: () => void } = $props();
   let devices = $state<PlaybackDevice[]>([]);
+  let locations = $state<PlaybackLocation[]>();
   let loading = $state(true);
   let loadError = $state('');
-  let selectedId = $state('');
+  let deviceId = $state('');
+  let roomLocationId = $state('');
+  let roomIds = $state<string[]>([]);
   let sending = $state(false);
   let queueBusy = $state(false);
   const busy = $derived(sending || queueBusy);
-  const selected = $derived(devices.find((device) => device.id === selectedId));
+  const selected = $derived.by(() => {
+    if (locations) {
+      const location = locations.find(({ id }) => id === roomLocationId);
+      const rooms = location?.rooms.filter(({ id }) => roomIds.includes(id));
+      if (!location || !rooms?.length) return;
+      return {
+        key: JSON.stringify(['rooms', location.id, roomIds]),
+        name: `${rooms.map(({ name }) => name).join(' + ')} (${location.name})`,
+        selector: { target: { roomIds } },
+      };
+    }
+    const device = devices.find(({ id }) => id === deviceId);
+    if (device)
+      return {
+        key: JSON.stringify(['device', device.id]),
+        name: device.name,
+        selector: { deviceId: device.id },
+      };
+  });
+  const hasDestinations = $derived(
+    locations
+      ? locations.some(({ rooms }) => rooms.length > 0)
+      : devices.length > 0,
+  );
   const label = $derived(trackId ? 'Play on speaker' : 'Speakers');
   let playError = $state('');
   let outcome = $state('');
   let closeButton: HTMLButtonElement;
   let requestId = '';
   const controller = new AbortController();
-  const locations = $derived.by(() => {
+  const legacyLocations = $derived.by(() => {
     const groups = new Map<
       string,
       { name: string; devices: PlaybackDevice[] }
@@ -54,11 +83,21 @@
     loading = true;
     loadError = '';
     try {
-      const response = await api.devicePlayback.listPlaybackDevices(
-        {},
-        { signal: controller.signal },
-      );
-      devices = response.devices;
+      const options = { signal: controller.signal };
+      try {
+        const response = await api.devicePlayback.listPlaybackRooms(
+          {},
+          options,
+        );
+        locations = response.locations;
+      } catch (cause) {
+        if (ConnectError.from(cause).code !== Code.Unimplemented) throw cause;
+        const response = await api.devicePlayback.listPlaybackDevices(
+          {},
+          options,
+        );
+        devices = response.devices;
+      }
     } catch (cause) {
       if (controller.signal.aborted) return;
       const code = ConnectError.from(cause).code;
@@ -71,16 +110,32 @@
     }
   }
 
-  function select(id: string) {
-    if (selectedId === id) return;
-    selectedId = id;
+  function resetPlayRequest() {
     requestId = '';
     playError = '';
   }
 
+  function selectDevice(id: string) {
+    if (busy || deviceId === id) return;
+    deviceId = id;
+    resetPlayRequest();
+  }
+
+  function toggleRoom(locationId: string, id: string) {
+    if (busy) return;
+    roomIds =
+      roomLocationId !== locationId
+        ? [id]
+        : roomIds.includes(id)
+          ? roomIds.filter((roomId) => roomId !== id)
+          : [...roomIds, id].sort();
+    roomLocationId = locationId;
+    resetPlayRequest();
+  }
+
   async function play() {
     if (busy || outcome || !trackId || !selected) return;
-    const device = selected;
+    const { name, selector } = selected;
     sending = true;
     playError = '';
     try {
@@ -88,13 +143,13 @@
       requestId ||= crypto.randomUUID();
       const response = await api.devicePlayback.playOnDevice({
         trackId,
-        deviceId: device.id,
+        ...selector,
         requestId,
       });
       outcome =
         response.status === 'playing'
-          ? `Playing on ${device.name}.`
-          : `Playback on ${device.name} could not be confirmed. Check the speaker.`;
+          ? `Playing on ${name}.`
+          : `Playback on ${name} could not be confirmed. Check the destination.`;
     } catch (cause) {
       const code = ConnectError.from(cause).code;
       playError =
@@ -126,12 +181,38 @@
     {#if loading}Loading speakers…
     {:else if outcome}{outcome}
     {:else if sending}Sending playback request…
-    {:else if !loadError && !devices.length}No speakers are available.
+    {:else if !loadError && !hasDestinations}{locations
+        ? 'No rooms are available.'
+        : 'No speakers are available.'}
     {/if}
   </div>
   <Notice message={loadError || playError} />
-  {#if !outcome}
-    {#each locations as location}
+  {#if !outcome && !loading && !loadError}
+    {#if locations && hasDestinations}
+      <p class="muted selection-help">
+        Pick one or more rooms in the same location. Picking a room in another
+        location replaces your selection. Selecting rooms won’t start playback.
+      </p>
+      {#each locations as location (location.id)}
+        {#if location.rooms.length}
+          <fieldset disabled={busy}>
+            <legend>{location.name}</legend>
+            {#each location.rooms as room (room.id)}
+              <label class="speaker-choice">
+                <input
+                  type="checkbox"
+                  checked={roomLocationId === location.id &&
+                    roomIds.includes(room.id)}
+                  onchange={() => toggleRoom(location.id, room.id)}
+                />
+                {room.name}
+              </label>
+            {/each}
+          </fieldset>
+        {/if}
+      {/each}
+    {/if}
+    {#each legacyLocations as location}
       <fieldset disabled={busy}>
         <legend>{location.name}</legend>
         {#each location.devices as device (device.id)}
@@ -140,8 +221,8 @@
               type="radio"
               name="speaker"
               value={device.id}
-              checked={selectedId === device.id}
-              onchange={() => select(device.id)}
+              checked={deviceId === device.id}
+              onchange={() => selectDevice(device.id)}
             />
             {device.name}
           </label>
@@ -149,9 +230,9 @@
       </fieldset>
     {/each}
     {#if selected}
-      {#key selected.id}
+      {#key selected.key}
         <SpeakerQueue
-          deviceId={selected.id}
+          selector={selected.selector}
           name={selected.name}
           {trackId}
           {title}
@@ -172,10 +253,10 @@
     </button>
     {#if loadError}
       <button class="button primary" onclick={load}>Reload speakers</button>
-    {:else if !outcome && trackId && devices.length}
+    {:else if !outcome && trackId && hasDestinations}
       <button
         class="button primary"
-        disabled={!selectedId || busy}
+        disabled={!selected || busy}
         onclick={play}
       >
         {sending
@@ -191,6 +272,9 @@
 <style>
   .speaker-status:not(:empty) {
     margin-top: 16px;
+  }
+  .selection-help {
+    margin-top: 12px;
   }
   fieldset {
     margin: 16px 0 0;

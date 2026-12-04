@@ -260,6 +260,10 @@ async function signedIn(page: Page, existing = false) {
           ],
         },
       };
+    if (method === 'ListPlaybackRooms') {
+      await route.fulfill({ status: 501, json: { code: 'unimplemented' } });
+      return;
+    }
     await route.fulfill({ json: responses[method] || {} });
   });
 }
@@ -2478,3 +2482,232 @@ test('controls remote transport and asks before clearing upcoming tracks', async
     { deviceId: 'desk', expectedRevision: '5', action: 'clear' },
   ]);
 });
+
+async function mockRooms(page: Page) {
+  await page.route(`${devicePlayback}/ListPlaybackRooms`, (route) =>
+    route.fulfill({
+      json: {
+        locations: [
+          {
+            id: 'home',
+            name: 'Home',
+            rooms: [
+              { id: 'kitchen', name: 'Kitchen' },
+              { id: 'den', name: 'Den' },
+            ],
+          },
+          {
+            id: 'office',
+            name: 'Office',
+            rooms: [{ id: 'studio', name: 'Studio' }],
+          },
+        ],
+      },
+    }),
+  );
+}
+
+test('room selection is silent and only retries explicit playback for the same target', async ({
+  page,
+}) => {
+  await signedIn(page, true);
+  await mockRooms(page);
+  const played: Record<string, unknown>[] = [];
+  const unexpected: string[] = [];
+  page.on('request', (request) => {
+    const method = new URL(request.url()).pathname.split('/').pop()!;
+    if (
+      [
+        'ListPlaybackDevices',
+        'SaveQueue',
+        'RecordPlay',
+        'UpdateDeviceQueue',
+      ].includes(method)
+    )
+      unexpected.push(method);
+  });
+  await page.route(`${devicePlayback}/GetDeviceQueue`, (route) =>
+    route.fulfill({ status: 501, json: { code: 'unimplemented' } }),
+  );
+  await page.route(`${devicePlayback}/PlayOnDevice`, (route) => {
+    played.push(route.request().postDataJSON());
+    return played.length < 3
+      ? route.fulfill({ status: 503, json: { code: 'unavailable' } })
+      : route.fulfill({ json: { status: 'playing' } });
+  });
+  await page.goto('/');
+  const row = page.locator(`[data-track-id="${track.id}"]`);
+  await row
+    .getByRole('button', { name: 'More options for First Light' })
+    .click();
+  await row
+    .getByRole('button', { name: 'Play on speaker', exact: true })
+    .click();
+  const dialog = page.getByRole('dialog', { name: 'Play on speaker' });
+  const play = dialog.getByRole('button', {
+    name: 'Play on speaker',
+    exact: true,
+  });
+  const retry = dialog.getByRole('button', { name: 'Retry playback' });
+  const kitchen = dialog.getByRole('checkbox', { name: 'Kitchen' });
+  const den = dialog.getByRole('checkbox', { name: 'Den' });
+  const studio = dialog.getByRole('checkbox', { name: 'Studio' });
+  await expect(play).toBeDisabled();
+  await kitchen.check();
+  await den.check();
+  await expect(
+    dialog.getByRole('heading', { name: 'Kitchen + Den (Home) queue' }),
+  ).toBeVisible();
+  expect(played).toEqual([]);
+  await play.click();
+  await retry.click();
+  await expect(
+    dialog.getByText(/Could not confirm the playback request/),
+  ).toBeVisible();
+  expect(played).toEqual([
+    {
+      trackId: track.id,
+      target: { roomIds: ['den', 'kitchen'] },
+      requestId: expect.any(String),
+    },
+    played[0],
+  ]);
+  await studio.check();
+  await expect(kitchen).not.toBeChecked();
+  await expect(den).not.toBeChecked();
+  await expect(retry).toHaveCount(0);
+  await studio.uncheck();
+  await expect(play).toBeDisabled();
+  await studio.check();
+  expect(played).toHaveLength(2);
+  await play.click();
+  await expect(dialog.getByText('Playing on Studio (Office).')).toBeVisible();
+  expect(played[2]).toEqual({
+    trackId: track.id,
+    target: { roomIds: ['studio'] },
+    requestId: expect.any(String),
+  });
+  expect(played[2].requestId).not.toBe(played[0].requestId);
+  expect(unexpected).toEqual([]);
+  await expect(page.locator('.now-playing strong')).toHaveText(
+    'Nothing playing yet',
+  );
+});
+
+test('room queues use the selected room set and structured operations across retries', async ({
+  page,
+}) => {
+  await signedIn(page, true);
+  await mockRooms(page);
+  const writes: Record<string, unknown>[] = [];
+  const reads: unknown[] = [];
+  const groupTarget = { target: { roomIds: ['den', 'kitchen'] } };
+  const queue = {
+    // Deliberately not a usable selector. The room target comes from the picker.
+    deviceId: 'opaque-group',
+    state: 'idle',
+    items: [speakerItem('group-entry', 'Group track')],
+  };
+  await page.route(`${devicePlayback}/GetDeviceQueue`, (route) => {
+    const request = route.request().postDataJSON();
+    reads.push(request);
+    return route.fulfill({
+      json:
+        request.target.roomIds.length === 1
+          ? {
+              revision: 'solo',
+              state: 'idle',
+              items: [speakerItem('solo-entry', 'Solo track')],
+            }
+          : { ...queue, revision: writes.length ? 'new' : 'base' },
+    });
+  });
+  await page.route(`${devicePlayback}/UpdateDeviceQueue`, (route) => {
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1)
+      return route.fulfill({ status: 503, json: { code: 'unavailable' } });
+    if (writes.length === 2)
+      return route.fulfill({ status: 409, json: { code: 'aborted' } });
+    return route.fulfill({
+      json: { ...queue, revision: 'started', state: 'playing' },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Speakers', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Speakers' });
+  const kitchen = dialog.getByRole('checkbox', { name: 'Kitchen' });
+  const den = dialog.getByRole('checkbox', { name: 'Den' });
+  expect(reads).toEqual([]);
+  await kitchen.check();
+  await expect(dialog.getByText('Solo track')).toBeVisible();
+  await den.check();
+  await expect(dialog.getByText('Group track')).toBeVisible();
+  await expect(dialog.getByText('Solo track')).toHaveCount(0);
+  expect(writes).toEqual([]);
+  await dialog
+    .getByRole('button', { name: 'Remove Group track from speaker queue' })
+    .click();
+  await dialog.getByRole('button', { name: 'Retry change' }).click();
+  await expect(dialog.getByText(/Review the latest queue/)).toBeVisible();
+  expect(reads).toEqual([
+    { target: { roomIds: ['kitchen'] } },
+    groupTarget,
+    groupTarget,
+  ]);
+  expect(writes).toEqual([
+    {
+      ...groupTarget,
+      expectedRevision: 'base',
+      requestId: expect.any(String),
+      operation: { remove: { itemId: 'group-entry' } },
+    },
+    writes[0],
+  ]);
+  await dialog.getByRole('button', { name: 'Start speaker queue' }).click();
+  await expect(
+    dialog.getByRole('button', { name: 'Pause speaker' }),
+  ).toBeVisible();
+  expect(writes[2]).toEqual({
+    ...groupTarget,
+    expectedRevision: 'new',
+    requestId: expect.any(String),
+    operation: { transport: { action: 'ACTION_START' } },
+  });
+  expect(writes[2].requestId).not.toBe(writes[0].requestId);
+  await kitchen.uncheck();
+  await expect(dialog.getByText('Solo track')).toBeVisible();
+  await expect(dialog.getByText('Group track')).toHaveCount(0);
+  expect(reads.at(-1)).toEqual({ target: { roomIds: ['den'] } });
+});
+
+for (const discovery of ['empty', 'denied', 'unavailable'] as const) {
+  test(`does not fall back to legacy discovery when room discovery is ${discovery}`, async ({
+    page,
+  }) => {
+    await signedIn(page, true);
+    const calls: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/wavelength.v1.DevicePlaybackService/'))
+        calls.push(request.url().split('/').pop()!);
+    });
+    const result = {
+      empty: { json: { locations: [] } },
+      denied: { status: 403, json: { code: 'permission_denied' } },
+      unavailable: { status: 503, json: { code: 'unavailable' } },
+    }[discovery];
+    const message = {
+      empty: 'No rooms are available.',
+      denied: 'Speaker playback is not available.',
+      unavailable: 'Could not load speakers. Try again.',
+    }[discovery];
+    await page.route(`${devicePlayback}/ListPlaybackRooms`, (route) =>
+      route.fulfill(result),
+    );
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Speakers', exact: true }).click();
+    await expect(
+      page.getByRole('dialog').getByText(message, { exact: true }),
+    ).toBeVisible();
+    expect(calls).toEqual(['ListPlaybackRooms']);
+  });
+}

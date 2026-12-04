@@ -9,19 +9,22 @@ import (
 )
 
 type getDeviceQueueInput struct {
-	DeviceID string `json:"device_id" jsonschema:"Device ID returned by list_playback_devices"`
+	DeviceID string           `json:"device_id,omitempty" jsonschema:"Legacy single room ID; omit when target is supplied"`
+	Target   *roomTargetInput `json:"target,omitempty" jsonschema:"One room or a synchronized set of rooms"`
 }
 
 type updateDeviceQueueInput struct {
-	DeviceID         string            `json:"device_id" jsonschema:"Device ID returned by list_playback_devices"`
-	ExpectedRevision string            `json:"expected_revision" jsonschema:"Exact revision returned by get_device_queue; reread after a conflict"`
-	RequestID        string            `json:"request_id" jsonschema:"Unique intended command ID; reuse only when retrying this same command"`
-	Action           string            `json:"action" jsonschema:"append, insert_next, replace, move, remove, clear, start, pause, resume, skip, stop, seek, or set_repeat"`
-	Tracks           []queueTrackInput `json:"tracks,omitempty" jsonschema:"Tracks for append, insert_next, or replace"`
-	ItemID           string            `json:"item_id,omitempty" jsonschema:"Queue item ID for move or remove"`
-	BeforeItemID     string            `json:"before_item_id,omitempty" jsonschema:"For move place before this item ID; omit to move to end"`
-	RepeatMode       string            `json:"repeat_mode,omitempty" jsonschema:"For set_repeat use off, one, or all"`
-	PositionMS       int64             `json:"position_ms,omitempty" jsonschema:"Desired offset in milliseconds for seek"`
+	DeviceID         string               `json:"device_id,omitempty" jsonschema:"Legacy single room ID; omit when target is supplied"`
+	Target           *roomTargetInput     `json:"target,omitempty" jsonschema:"One room or a synchronized set of rooms"`
+	ExpectedRevision string               `json:"expected_revision" jsonschema:"Exact revision returned by get_device_queue; reread after a conflict"`
+	RequestID        string               `json:"request_id" jsonschema:"Unique intended command ID; reuse only when retrying this same command"`
+	Operation        *queueOperationInput `json:"operation,omitempty" jsonschema:"Preferred structured form: supply exactly one operation, without legacy action fields"`
+	Action           string               `json:"action,omitempty" jsonschema:"Legacy action: append, insert_next, replace, move, remove, clear, start, pause, resume, skip, stop, seek, or set_repeat"`
+	Tracks           []queueTrackInput    `json:"tracks,omitempty" jsonschema:"Tracks for append, insert_next, or replace"`
+	ItemID           string               `json:"item_id,omitempty" jsonschema:"Queue item ID for move or remove"`
+	BeforeItemID     string               `json:"before_item_id,omitempty" jsonschema:"For move place before this item ID; omit to move to end"`
+	RepeatMode       string               `json:"repeat_mode,omitempty" jsonschema:"For set_repeat use off, one, or all"`
+	PositionMS       int64                `json:"position_ms,omitempty" jsonschema:"Desired offset in milliseconds for seek"`
 }
 
 type queueTrackInput struct {
@@ -38,19 +41,23 @@ func deviceQueueObject(q deviceplayback.QueueSnapshot) object {
 }
 
 func registerDeviceQueue(s *mcp.Server, devices *deviceplayback.Service) {
-	add(s, "get_device_queue", "Read your Wavelength-owned queue on a configured physical speaker. Separate from your local app queue and Sonos's own queue.", false, false, func(ctx context.Context, in getDeviceQueueInput) (object, error) {
+	addWithSchema(s, "get_device_queue", "Read your Wavelength queue for a single room or a synchronized set. Supply exactly one of target or legacy device_id. This does not group speakers or start playback.", false, false, roomInputSchema[getDeviceQueueInput](), func(ctx context.Context, in getDeviceQueueInput) (object, error) {
 		user, err := auth.PersonalID(ctx, false)
 		if err != nil {
 			return nil, err
 		}
-		q, err := devices.GetQueue(ctx, user, in.DeviceID)
+		id, err := resolveRoomTarget(devices, user, in.DeviceID, in.Target)
+		if err != nil {
+			return nil, err
+		}
+		q, err := devices.GetQueue(ctx, user, id)
 		if err != nil {
 			return nil, err
 		}
 		return deviceQueueObject(q), nil
 	})
 	open := true
-	mcp.AddTool(s, &mcp.Tool{Name: "update_device_queue", Description: "Edit your Wavelength-owned queue on a physical speaker or control its playback. Some commands make audible changes; use only for an explicitly requested speaker action. Appending does not start an idle queue; start does. Requires wavelength:write and wavelength:stream.", Annotations: &mcp.ToolAnnotations{DestructiveHint: &open, OpenWorldHint: &open}}, func(ctx context.Context, _ *mcp.CallToolRequest, in updateDeviceQueueInput) (*mcp.CallToolResult, object, error) {
+	mcp.AddTool(s, &mcp.Tool{Name: "update_device_queue", Description: "Edit a Wavelength room or synchronized-room queue, or control its playback. Supply target or legacy device_id; prefer operation over legacy action. Queue edits do not group speakers or start idle playback. Start can group and play aloud; use transport only for an explicitly requested speaker action. Requires wavelength:write and wavelength:stream.", InputSchema: roomInputSchema[updateDeviceQueueInput](), Annotations: &mcp.ToolAnnotations{DestructiveHint: &open, OpenWorldHint: &open}}, func(ctx context.Context, _ *mcp.CallToolRequest, in updateDeviceQueueInput) (*mcp.CallToolResult, object, error) {
 		user, err := auth.PersonalID(ctx, true)
 		if err == nil {
 			err = auth.RequireScope(ctx, auth.ScopeStream)
@@ -58,11 +65,15 @@ func registerDeviceQueue(s *mcp.Server, devices *deviceplayback.Service) {
 		if err != nil {
 			return toolError(err), nil, nil
 		}
-		c := deviceplayback.QueueCommand{Action: in.Action, ItemID: in.ItemID, BeforeItemID: in.BeforeItemID, RepeatMode: in.RepeatMode, PositionMS: in.PositionMS}
-		for _, t := range in.Tracks {
-			c.Tracks = append(c.Tracks, deviceplayback.QueueTrack{TrackID: t.TrackID, Copies: t.Copies})
+		c, err := in.command()
+		if err != nil {
+			return toolError(err), nil, nil
 		}
-		q, err := devices.UpdateQueue(ctx, user, in.DeviceID, in.ExpectedRevision, in.RequestID, c)
+		id, err := resolveRoomTarget(devices, user, in.DeviceID, in.Target)
+		if err != nil {
+			return toolError(err), nil, nil
+		}
+		q, err := devices.UpdateQueue(ctx, user, id, in.ExpectedRevision, in.RequestID, c)
 		if err != nil {
 			return toolError(err), nil, nil
 		}
