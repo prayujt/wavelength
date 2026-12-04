@@ -26,6 +26,7 @@ type queuePlayer struct {
 	playErr, controlErr error
 	stateErr            error
 	duration            float64 // fixture override in seconds
+	stopContentID       string
 }
 
 func queueIdle() observation {
@@ -66,6 +67,7 @@ func (p *queuePlayer) control(_ context.Context, _, action string, positionMS in
 		p.current.Position, p.current.PositionAt = &pos, time.Now()
 	case "skip", "stop":
 		p.current = queueIdle()
+		p.current.ContentID = p.stopContentID
 	}
 	return nil
 }
@@ -90,7 +92,7 @@ func (l *queueLinks) CreatePlayback(_ context.Context, _, id string, _ time.Dura
 }
 func (*queueLinks) Revoke(context.Context, string, string) error { return nil }
 
-func setupQueue(t *testing.T, store state.Store, p *queuePlayer) (*Service, fakeHistory) {
+func setupQueue(t *testing.T, store state.Store, p player) (*Service, fakeHistory) {
 	t.Helper()
 	h := fakeHistory{make(chan string, 32), make(chan listening.Progress, 2048), make(chan string, 32)}
 	s := newService(t.Context(), p, new(queueLinks), h, []target{
