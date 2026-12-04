@@ -227,6 +227,32 @@ func naturalIdle(t *testing.T, s *Service, p *queuePlayer) {
 	p.set(queueIdle())
 }
 
+func TestReplacePendingTracksFollowsOwnedDirectPlayback(t *testing.T) {
+	p := &queuePlayer{current: queueIdle(), pauseOnStop: true, commands: make(chan QueueCommand, 1)}
+	s, h := setupQueue(t, new(state.Memory), p)
+	const owner = "oidc:a"
+	q := change(t, s, owner, "0", "pending-before-play", copies("append", "discard", 1))
+	if result, err := s.Play(t.Context(), owner, "current", "bed", "play-current"); err != nil || result.Status != "playing" {
+		t.Fatal(result, err)
+	}
+	pull(t, h.started)
+	other := change(t, s, "oidc:b", "0", "replace-other", copies("replace", "other", 1))
+	if other.State != "idle" || other.CurrentItemID != "" {
+		t.Fatalf("replacement adopted another listener's playback: %+v", other)
+	}
+	q = change(t, s, owner, q.Revision, "replace-after-play", copies("replace", "next", 1))
+	if q.State != "playing" || len(q.Items) != 2 || q.Items[0].TrackID != "current" || q.Items[1].TrackID != "next" || len(p.playURLs()) != 1 {
+		t.Fatalf("replacement should keep the current track and replace the pending items: %+v", q)
+	}
+	change(t, s, owner, q.Revision, "skip-to-next", QueueCommand{Action: "skip"})
+	if end := pull(t, h.ended); end != "skipped" {
+		t.Fatal(end)
+	}
+	if got := pull(t, h.started); got != "oidc:a:next:direct" || len(p.playURLs()) != 2 {
+		t.Fatalf("replacement did not play once after the skip: %s", got)
+	}
+}
+
 func TestQueueAdoptsOnlyOwnedDirectTrackAndPlaysEveryCopy(t *testing.T) {
 	store := new(state.Memory)
 	p := &queuePlayer{current: queueIdle()}

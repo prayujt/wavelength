@@ -247,7 +247,8 @@ func (s *Service) UpdateQueue(ctx context.Context, owner, deviceID, expectedRevi
 		if err := s.editQueue(ctx, &q, cmd); err != nil {
 			return QueueSnapshot{}, err
 		}
-		adopted := (cmd.Action == "append" || cmd.Action == "insert_next") && s.adoptDirect(ctx, d, owner, &q)
+		placesTracks := cmd.Action == "append" || cmd.Action == "insert_next" || (cmd.Action == "replace" && len(cmd.Tracks) > 0)
+		adopted := placesTracks && s.adoptDirect(ctx, d, owner, &q)
 		if err := s.saveQueue(ctx, owner, expectedRevision, &q, m); err != nil {
 			return QueueSnapshot{}, err
 		}
