@@ -18,6 +18,7 @@ type queueRun struct {
 	control                           string
 	controlAt                         time.Time
 	startSentAt                       time.Time
+	startSource                       handoffSource
 	seekMS                            int64
 }
 
@@ -258,6 +259,7 @@ func (s *Service) startQueueItem(d *queueDevice, run *queueRun, item QueueItem, 
 			s.abandonQueue(d, run, &q, "held", "speaker_not_idle", true)
 			return false
 		}
+		run.startSource = source
 	case len(d.members) != 0:
 		run.route, err = s.prepareGroup(s.ctx, d.target, run.route)
 		if err != nil {
@@ -350,6 +352,7 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, startDeadline, expire
 			return false
 		}
 		if err == nil && next.State == "playing" && next.hasContent(run.link.URL) {
+			run.startSource = handoffSource{}
 			run.progress = newPlaybackProgress(next, now)
 			// HA's actual transition avoids shifting a static zero-position
 			// stream's expected end by the delay between observation polls.
@@ -368,8 +371,11 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, startDeadline, expire
 			s.abandonQueue(d, run, &q, "held", "speaker_grouped", false)
 			return false
 		}
+		// Sonos can still report the paused stream we just replaced. Wait for
+		// the new grant within the same startup deadline, without resending play.
 		if err == nil && (next.State == "playing" || next.State == "paused") &&
-			next.ContentID != "" && !next.hasContent(run.link.URL) {
+			next.ContentID != "" && !next.hasContent(run.link.URL) &&
+			!(run.startSource.pausedReset && run.startSource.allows(next)) {
 			s.abandonQueue(d, run, &q, "held", "source_changed", false)
 			return false
 		}

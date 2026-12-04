@@ -30,13 +30,20 @@ type playbackOwner interface {
 	OwnsPlayback(ctx context.Context, streamURL, owner, trackID string) bool
 }
 
-// A Sonos stop can leave a paused transport at offset zero. Recover a
-// previously unconfirmed command only on an explicit skip of this user's
-// current item and only while its independently verified grant still matches.
+// Recover an explicit skip while Sonos still exposes a paused stream at zero.
+// During a failed handoff the speaker can retain the previous item's grant.
 func (s *Service) recoverPausedSkip(ctx context.Context, d *queueDevice, owner string, q QueueSnapshot) (playbackRoute, handoffSource, error) {
 	checker, ok := s.links.(playbackOwner)
-	if !ok || q.State != "unknown" || q.StatusReason != "control_unconfirmed" ||
-		q.CurrentItemID == "" || len(q.Items) == 0 || q.Items[0].ID != q.CurrentItemID {
+	if !ok || q.CurrentItemID == "" || len(q.Items) == 0 || q.Items[0].ID != q.CurrentItemID {
+		return playbackRoute{}, handoffSource{}, ErrBusy
+	}
+	var trackID string
+	switch {
+	case q.State == "unknown" && q.StatusReason == "control_unconfirmed":
+		trackID = q.Items[0].TrackID
+	case q.State == "held" && q.StatusReason == "source_changed":
+		// Require a live direct grant for this owner, including their previous item.
+	default:
 		return playbackRoute{}, handoffSource{}, ErrBusy
 	}
 	route := playbackRoute{coordinator: d.entity}
@@ -49,7 +56,7 @@ func (s *Service) recoverPausedSkip(ctx context.Context, d *queueDevice, owner s
 	}
 	observed, err := s.observeRoute(ctx, d.target, route)
 	_, canonical := canonicalPlaybackURL(observed.ContentID)
-	if err != nil || !canonical || !observed.pausedAtStart() || !checker.OwnsPlayback(ctx, observed.ContentID, owner, q.Items[0].TrackID) {
+	if err != nil || !canonical || !observed.pausedAtStart() || !checker.OwnsPlayback(ctx, observed.ContentID, owner, trackID) {
 		return playbackRoute{}, handoffSource{}, ErrBusy
 	}
 	return route, handoffSource{contentID: observed.ContentID, recheck: true, pausedReset: true}, playSupport(observed)
