@@ -73,8 +73,10 @@
   );
   const canStart = $derived(
     !!queue &&
-      ['idle', 'stopped', 'completed'].includes(queue.state) &&
-      pending.length > 0,
+      ['idle', 'stopped', 'completed', 'held', 'unknown'].includes(
+        queue.state,
+      ) &&
+      queue.items.length > 0,
   );
   const stateLabels: Record<string, string> = {
     idle: 'Idle',
@@ -84,6 +86,7 @@
     starting: 'Starting',
     completed: 'Finished',
     held: 'On hold',
+    unknown: 'Playback not confirmed',
     unconfirmed: 'Playback not confirmed',
     interrupted: 'Interrupted',
     unavailable: 'Unavailable',

@@ -90,4 +90,24 @@ func TestMediaGrantsSurviveRestartAndStayBoundToTheirLibrary(t *testing.T) {
 	if _, err := links.AuthorizePlayback(ctx, playbackToken); !errors.Is(err, sharing.ErrNotFound) {
 		t.Fatal("parent revocation lost after restart", err)
 	}
+	direct, err := links.CreatePlayback(ctx, "alice", page.Tracks[0].ID, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if links.PlaybackUnavailable(ctx, direct.URL) ||
+		links.PlaybackUnavailable(ctx, strings.Replace(direct.URL, "music.example", "other.example", 1)) {
+		t.Fatal("a live grant or another origin was reported as a stale Wavelength stream")
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE media_grants SET expires_at=1 WHERE id=?", direct.Grant.ID); err != nil {
+		t.Fatal(err)
+	}
+	if !links.PlaybackUnavailable(ctx, direct.URL) {
+		t.Fatal("expired playback grant was reported as live")
+	}
+	if _, err := links.CreatePlayback(ctx, "alice", page.Tracks[0].ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	if !links.PlaybackUnavailable(ctx, direct.URL) {
+		t.Fatal("pruned playback grant was reported as live")
+	}
 }

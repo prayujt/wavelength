@@ -3,6 +3,7 @@ package deviceplayback
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"net/url"
 	"regexp"
 	"strings"
@@ -26,27 +27,24 @@ func (o observation) pausedAtStart() bool {
 	return o.State == "paused" && o.Position != nil && *o.Position == 0
 }
 
-type playbackOwner interface {
+type playbackSourceChecker interface {
 	OwnsPlayback(ctx context.Context, streamURL, owner, trackID string) bool
+	PlaybackUnavailable(ctx context.Context, streamURL string) bool
 }
 
-// Recover an explicit skip while Sonos still exposes a paused stream at zero.
-// During a failed handoff the speaker can retain the previous item's grant.
-func (s *Service) recoverPausedSkip(ctx context.Context, d *queueDevice, owner string, q QueueSnapshot) (playbackRoute, handoffSource, error) {
-	checker, ok := s.links.(playbackOwner)
-	if !ok || q.CurrentItemID == "" || len(q.Items) == 0 || q.Items[0].ID != q.CurrentItemID {
+// An explicit play or skip can replace a stopped Sonos stream whose grant is
+// gone. Only an explicit skip of a detached item may also replace a live grant
+// owned by the caller. The caller passes the old queue only for that skip.
+func (s *Service) preflightStart(ctx context.Context, d *queueDevice, owner string, skipped QueueSnapshot) (playbackRoute, handoffSource, error) {
+	route, err := s.preflight(ctx, d.target, "")
+	if !errors.Is(err, ErrBusy) {
+		return route, handoffSource{}, err
+	}
+	checker, ok := s.links.(playbackSourceChecker)
+	if !ok {
 		return playbackRoute{}, handoffSource{}, ErrBusy
 	}
-	var trackID string
-	switch {
-	case q.State == "unknown" && q.StatusReason == "control_unconfirmed":
-		trackID = q.Items[0].TrackID
-	case q.State == "held" && q.StatusReason == "source_changed":
-		// Require a live direct grant for this owner, including their previous item.
-	default:
-		return playbackRoute{}, handoffSource{}, ErrBusy
-	}
-	route := playbackRoute{coordinator: d.entity}
+	route = playbackRoute{coordinator: d.entity}
 	if len(d.members) > 0 {
 		first, err := s.provider.state(ctx, d.members[0])
 		if err != nil || len(first.GroupMembers) == 0 || !exactGroup(d.members, first.GroupMembers[0], first.GroupMembers) {
@@ -56,10 +54,34 @@ func (s *Service) recoverPausedSkip(ctx context.Context, d *queueDevice, owner s
 	}
 	observed, err := s.observeRoute(ctx, d.target, route)
 	_, canonical := canonicalPlaybackURL(observed.ContentID)
-	if err != nil || !canonical || !observed.pausedAtStart() || !checker.OwnsPlayback(ctx, observed.ContentID, owner, trackID) {
+	if err != nil || !canonical || !observed.pausedAtStart() {
+		return playbackRoute{}, handoffSource{}, ErrBusy
+	}
+	if !checker.PlaybackUnavailable(ctx, observed.ContentID) &&
+		!ownsSkippedPlayback(ctx, checker, observed.ContentID, owner, skipped) {
 		return playbackRoute{}, handoffSource{}, ErrBusy
 	}
 	return route, handoffSource{contentID: observed.ContentID, recheck: true, pausedReset: true}, playSupport(observed)
+}
+
+func ownsSkippedPlayback(ctx context.Context, checker playbackSourceChecker, streamURL, owner string, q QueueSnapshot) bool {
+	if q.CurrentItemID == "" || len(q.Items) == 0 || q.Items[0].ID != q.CurrentItemID {
+		return false
+	}
+	switch {
+	case q.State == "unknown" && q.StatusReason == "control_unconfirmed":
+		return checker.OwnsPlayback(ctx, streamURL, owner, q.Items[0].TrackID)
+	case q.State == "held" && q.StatusReason == "source_changed":
+		// After a failed handoff the speaker can retain the previous item's grant.
+		return checker.OwnsPlayback(ctx, streamURL, owner, "")
+	default:
+		return false
+	}
+}
+
+func (source handoffSource) replacedByOtherPlayback(o observation, grant string) bool {
+	return (o.State == "playing" || o.State == "paused") && o.ContentID != "" &&
+		!o.hasContent(grant) && !(source.pausedReset && source.allows(o))
 }
 
 func (o observation) idleWithoutMedia() bool {

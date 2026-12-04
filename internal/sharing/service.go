@@ -196,17 +196,33 @@ func (s *Service) AuthorizePlayback(ctx context.Context, token string) (string, 
 // exposing its token or treating an anonymous share as an owned stream.
 // An empty trackID checks ownership regardless of the grant's track.
 func (s *Service) OwnsPlayback(ctx context.Context, streamURL, owner, trackID string) bool {
-	path, ok := strings.CutPrefix(streamURL, s.baseURL+"/play/")
-	if !ok {
-		return false
-	}
-	token, _, ok := strings.Cut(path, "/")
+	token, ok := s.playbackToken(streamURL)
 	if !ok {
 		return false
 	}
 	grant, err := s.resolve(ctx, token, Playback)
 	return err == nil && grant.ParentID == "" && grant.Owner == owner &&
 		len(grant.TrackIDs) == 1 && (trackID == "" || grant.TrackIDs[0] == trackID)
+}
+
+// PlaybackUnavailable identifies a Wavelength URL with no usable playback
+// grant, including after expired grants have been removed from the store.
+func (s *Service) PlaybackUnavailable(ctx context.Context, streamURL string) bool {
+	token, ok := s.playbackToken(streamURL)
+	if !ok {
+		return false
+	}
+	_, err := s.resolve(ctx, token, Playback)
+	return errors.Is(err, ErrNotFound)
+}
+
+func (s *Service) playbackToken(streamURL string) (string, bool) {
+	path, ok := strings.CutPrefix(streamURL, s.baseURL+"/play/")
+	if !ok {
+		return "", false
+	}
+	token, _, ok := strings.Cut(path, "/")
+	return token, ok && len(token) == 43
 }
 
 func (s *Service) List(ctx context.Context, owner, kind string, limit, offset int) ([]Grant, error) {

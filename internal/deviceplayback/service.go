@@ -194,7 +194,7 @@ func (s *Service) run(d *queueDevice, r *playRequest) {
 		s.mu.Unlock()
 	}()
 	reply := func(v Result, err error) { r.result, r.err = v, err; close(r.done) }
-	route, err := s.preflight(s.ctx, r.target, "")
+	route, source, err := s.preflightStart(s.ctx, d, r.key.owner, QueueSnapshot{})
 	if err != nil {
 		if len(d.members) == 0 && errors.Is(err, ErrUnsupported) {
 			err = ErrUnavailable // preserve the legacy one-shot response
@@ -211,7 +211,14 @@ func (s *Service) run(d *queueDevice, r *playRequest) {
 		reply(Result{}, ErrUnavailable)
 		return
 	}
-	if len(d.members) != 0 {
+	if source.recheck {
+		before, err := s.observeRoute(s.ctx, r.target, route)
+		if err != nil || !source.allows(before) || playSupport(before) != nil {
+			s.revoke(r, link.Grant.ID)
+			reply(Result{}, ErrBusy)
+			return
+		}
+	} else if len(d.members) != 0 {
 		route, err = s.prepareGroup(s.ctx, r.target, route)
 		if err != nil {
 			s.revoke(r, link.Grant.ID)
@@ -219,25 +226,11 @@ func (s *Service) run(d *queueDevice, r *playRequest) {
 			return
 		}
 	}
-	if err := s.provider.play(s.ctx, route.coordinator, link.URL); errors.Is(err, errRejected) {
+	first, err := s.playAndConfirm(r.target, route, source, link.URL)
+	if err != nil {
 		s.revoke(r, link.Grant.ID)
-		reply(Result{}, ErrUnavailable)
+		reply(Result{}, err)
 		return
-	}
-	// A network error can happen after HA received the command. Observe it; never resend.
-	var first observation
-	for i := 0; i < s.confirmAttempts; i++ {
-		if !wait(s.ctx, s.confirmInterval) {
-			break
-		}
-		sample, err := s.observeRoute(s.ctx, r.target, route)
-		if errors.Is(err, ErrBusy) {
-			break
-		}
-		if err == nil && sample.State == "playing" && sample.hasContent(link.URL) {
-			first = sample
-			break
-		}
 	}
 	if first.State == "" {
 		reply(Result{Status: "unconfirmed"}, nil)
@@ -252,6 +245,25 @@ func (s *Service) run(d *queueDevice, r *playRequest) {
 	d.mu.Unlock()
 	reply(Result{Status: "playing", SessionID: run.session}, nil)
 	s.watchQueue(d, run)
+}
+
+func (s *Service) playAndConfirm(t target, route playbackRoute, source handoffSource, grant string) (observation, error) {
+	ctx, cancel := context.WithTimeout(s.ctx, s.queueStartTimeout)
+	defer cancel()
+	if err := s.provider.play(ctx, route.coordinator, grant); errors.Is(err, errRejected) {
+		return observation{}, ErrUnavailable
+	}
+	// A network error can happen after HA received the command. Observe it; never resend.
+	for wait(ctx, s.confirmInterval) {
+		sample, err := s.observeRoute(ctx, t, route)
+		if err == nil && sample.State == "playing" && sample.hasContent(grant) {
+			return sample, nil
+		}
+		if errors.Is(err, ErrBusy) || err == nil && source.replacedByOtherPlayback(sample, grant) {
+			break
+		}
+	}
+	return observation{}, nil
 }
 
 func (s *Service) revoke(r *playRequest, id string) {
