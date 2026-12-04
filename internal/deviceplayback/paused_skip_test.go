@@ -8,22 +8,34 @@ import (
 	"github.com/prayujt/wavelength/internal/state"
 )
 
-func TestQueueSkipAdvancesWhenSonosStopsAtPausedZero(t *testing.T) {
-	p := &queuePlayer{current: queueIdle(), pauseOnStop: true, commands: make(chan QueueCommand, 1)}
-	s, h := setupQueue(t, new(state.Memory), p)
-	owner := "oidc:a"
-	q := change(t, s, owner, "0", "pause-reset-add", copies("append", "tone", 2))
-	change(t, s, owner, q.Revision, "pause-reset-start", QueueCommand{Action: "start"})
-	pull(t, h.started)
-	first := awaitQueue(t, s, "playing")
-	change(t, s, owner, first.Revision, "pause-reset-skip", QueueCommand{Action: "skip"})
-	if ended := pull(t, h.ended); ended != "skipped" {
-		t.Fatal(ended)
-	}
-	pull(t, h.started)
-	next := awaitQueue(t, s, "playing")
-	if next.CurrentItemID != q.Items[1].ID || len(p.playURLs()) != 2 {
-		t.Fatalf("skip did not start the second item: %+v", next)
+func TestQueueSkipAdvancesAfterASonosStop(t *testing.T) {
+	for _, mode := range []struct {
+		name, staleURL string
+		paused         bool
+	}{
+		{name: "paused at zero", paused: true},
+		{name: "idle with a stale URI", staleURL: fixtureGrantURL(99)},
+	} {
+		t.Run(mode.name, func(t *testing.T) {
+			p := &queuePlayer{current: queueIdle(), pauseOnStop: mode.paused,
+				stopContentID: mode.staleURL, commands: make(chan QueueCommand, 1)}
+			s, h := setupQueue(t, new(state.Memory), p)
+			s.links = &handoffLinks{}
+			owner := "oidc:a"
+			q := change(t, s, owner, "0", "pause-reset-add", copies("append", "tone", 2))
+			change(t, s, owner, q.Revision, "pause-reset-start", QueueCommand{Action: "start"})
+			pull(t, h.started)
+			first := awaitQueue(t, s, "playing")
+			change(t, s, owner, first.Revision, "pause-reset-skip", QueueCommand{Action: "skip"})
+			if ended := pull(t, h.ended); ended != "skipped" {
+				t.Fatal(ended)
+			}
+			pull(t, h.started)
+			next := awaitQueue(t, s, "playing")
+			if next.CurrentItemID != q.Items[1].ID || len(p.playURLs()) != 2 {
+				t.Fatalf("skip did not start the second item: %+v", next)
+			}
+		})
 	}
 }
 
