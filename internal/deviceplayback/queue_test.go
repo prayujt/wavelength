@@ -25,6 +25,7 @@ type queuePlayer struct {
 	commands            chan QueueCommand
 	playErr, controlErr error
 	stateErr            error
+	duration            float64 // fixture override in seconds
 }
 
 func queueIdle() observation {
@@ -41,6 +42,9 @@ func (p *queuePlayer) play(_ context.Context, _, url string) error {
 	defer p.mu.Unlock()
 	p.plays = append(p.plays, url)
 	zero, duration := 0., 240.
+	if p.duration > 0 {
+		duration = p.duration
+	}
 	p.current = observation{State: "playing", ContentID: url, Position: &zero, Duration: &duration,
 		PositionAt: time.Now(), Features: queueFeatures, PlaySupported: true}
 	return p.playErr

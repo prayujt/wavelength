@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 )
 
 type groupPlayer interface {
@@ -18,6 +19,10 @@ type playbackRoute struct {
 }
 
 func (s *Service) groupStates(ctx context.Context, t target, last string) (map[string]observation, error) {
+	// Bound a whole topology sample, not just each individual HTTP request.
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
 	states := make(map[string]observation, len(t.members))
 	read := func(entity string) error {
 		o, err := s.provider.state(ctx, entity)
@@ -142,10 +147,16 @@ func (s *Service) observeRoute(ctx context.Context, t target, route playbackRout
 	if err != nil {
 		return observation{}, err
 	}
+	coordinator := states[route.coordinator]
 	for _, o := range states {
 		if !exactGroup(t.members, route.coordinator, o.GroupMembers) {
 			return observation{}, ErrBusy
 		}
+		if idleForPlay(coordinator) && !idleForPlay(o) {
+			// An idle coordinator with an active follower isn't a safe end or
+			// preflight; this sample may straddle a Sonos state transition.
+			return observation{}, ErrUnavailable
+		}
 	}
-	return states[route.coordinator], nil
+	return coordinator, nil
 }
