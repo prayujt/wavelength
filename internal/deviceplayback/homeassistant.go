@@ -23,14 +23,19 @@ type transportPlayer interface {
 	control(context.Context, string, string, int64) error
 }
 
+type nativeQueuePlayer interface {
+	clearNativeQueue(context.Context, string) error
+}
+
 // Home Assistant MediaPlayerEntityFeature values.
 const (
-	featurePause     = 1 << 0
-	featureSeek      = 1 << 1
-	featurePlayMedia = 1 << 9
-	featureStop      = 1 << 12
-	featurePlay      = 1 << 14
-	featureGrouping  = 1 << 19
+	featurePause         = 1 << 0
+	featureSeek          = 1 << 1
+	featurePlayMedia     = 1 << 9
+	featureStop          = 1 << 12
+	featureClearPlaylist = 1 << 13
+	featurePlay          = 1 << 14
+	featureGrouping      = 1 << 19
 )
 
 var errRejected = errors.New("playback command rejected")
@@ -104,6 +109,11 @@ func (h *homeAssistant) play(ctx context.Context, entity, streamURL string) erro
 func (h *homeAssistant) join(ctx context.Context, coordinator string, members []string) error {
 	body, _ := json.Marshal(map[string]any{"entity_id": coordinator, "group_members": members})
 	return h.command(ctx, "join", body)
+}
+
+func (h *homeAssistant) clearNativeQueue(ctx context.Context, entity string) error {
+	body, _ := json.Marshal(map[string]string{"entity_id": entity})
+	return h.command(ctx, "clear_playlist", body)
 }
 
 func (h *homeAssistant) control(ctx context.Context, entity, action string, positionMS int64) error {

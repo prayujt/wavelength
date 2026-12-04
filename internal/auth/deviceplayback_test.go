@@ -30,7 +30,7 @@ func TestDevicePlaybackMCPAndConnect(t *testing.T) {
 	hash := sha256.Sum256([]byte(issuer.URL + "\x00alice"))
 	owner := "oidc:" + hex.EncodeToString(hash[:])
 	var mu sync.Mutex
-	commands := 0
+	commands, nativeClears := 0, 0
 	stream := ""
 	ha := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -50,12 +50,21 @@ func TestDevicePlaybackMCPAndConnect(t *testing.T) {
 			commands++
 			stream = in["media_content_id"]
 			w.WriteHeader(200)
+		case "/api/services/media_player/clear_playlist":
+			var in map[string]string
+			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&in) != nil || len(in) != 1 || in["entity_id"] != "media_player.bedroom" {
+				t.Error("unexpected native clear action")
+				w.WriteHeader(400)
+				return
+			}
+			nativeClears++
+			w.WriteHeader(200)
 		case "/api/states/media_player.bedroom":
 			state := "idle"
 			if stream != "" {
 				state = "playing"
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"entity_id": "media_player.bedroom", "state": state, "attributes": map[string]any{"supported_features": 512, "media_content_id": stream}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"entity_id": "media_player.bedroom", "state": state, "attributes": map[string]any{"supported_features": 512 | 8192, "media_content_id": stream}})
 		default:
 			t.Error("unexpected Home Assistant endpoint")
 			w.WriteHeader(404)
@@ -114,6 +123,36 @@ func TestDevicePlaybackMCPAndConnect(t *testing.T) {
 	mu.Unlock()
 	if queueCommands != 0 {
 		t.Fatalf("editing an idle queue issued %d physical commands", queueCommands)
+	}
+	native := &pb.ClearNativeQueueRequest{Target: &pb.PlaybackTarget{RoomIds: []string{"bed"}}, RequestId: "fixture-native-clear"}
+	for _, token := range []string{bob.Access, noWrite.Access} {
+		if _, err := api.ClearNativeQueue(ctx, rpcRequest(token, native)); connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Fatalf("unauthorized native clear: %v", err)
+		}
+	}
+	if _, err := api.ClearNativeQueue(ctx, rpcRequest(alice.Access, &pb.ClearNativeQueueRequest{
+		Target: &pb.PlaybackTarget{RoomIds: []string{"bed", "den"}}, RequestId: native.RequestId,
+	})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Fatalf("multi-room native clear: %v", err)
+	}
+	clear, err := api.ClearNativeQueue(ctx, rpcRequest(noStream.Access, native))
+	if err != nil || clear.Msg.GetStatus() != pb.NativeQueueClearStatus_NATIVE_QUEUE_CLEAR_STATUS_ACKNOWLEDGED {
+		t.Fatal(clear, err)
+	}
+	args := map[string]any{"target": map[string]any{"room_ids": []string{"bed", "den"}}, "request_id": native.RequestId}
+	tool(t, mcp, "clear_native_queue", args, true)
+	args["target"] = map[string]any{"room_ids": []string{"bed"}}
+	if again := tool(t, mcp, "clear_native_queue", args, false); again["status"] != "acknowledged" {
+		t.Fatal(again)
+	}
+	mu.Lock()
+	clears, plays := nativeClears, commands
+	mu.Unlock()
+	if clears != 1 || plays != 0 {
+		t.Fatalf("native clear replayed or played: clears=%d, plays=%d", clears, plays)
+	}
+	if after, err := api.GetDeviceQueue(ctx, rpcRequest(alice.Access, read)); err != nil || after.Msg.GetRevision() != got.Msg.GetRevision() || len(after.Msg.GetItems()) != 4 {
+		t.Fatal("native clear touched Wavelength queue", after, err)
 	}
 	first := tool(t, mcp, "play_on_device", map[string]any{"track_id": track, "device_id": "bed", "request_id": in.RequestId}, false)
 	if first["status"] != "playing" || first["session_id"] == nil || first["url"] != nil {

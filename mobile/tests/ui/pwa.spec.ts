@@ -488,6 +488,7 @@ test('installed app manages duplicate entries by item ID and never sends or repl
   await page.getByRole('button', { name: 'Speaker queues', exact: true }).click();
   await page.getByRole('radio', { name: 'Bedroom', exact: true }).click();
   await page.getByRole('button', { name: 'View selected speaker queue' }).click();
+  await expect(page.getByRole('button', { name: 'Clear Sonos queue', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Move speaker song 2 down' }).click();
   await expect.poll(() => updates.length).toBe(1);
   expect(updates[0]).toEqual({
@@ -547,6 +548,7 @@ test('installed app starts a synced queue only after an explicit action in Setti
   await expect(page.getByRole('heading', { name: 'Bedroom + Den · Synced queue' })).toBeVisible();
   const start = page.getByRole('button', { name: 'Start synced queue' });
   await expect(start).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Clear Sonos queue', exact: true })).toHaveCount(0);
   const target = { roomIds: ['bed', 'den'] };
   expect(reads).toEqual([{ target }]);
   expect(updates).toEqual([]);
@@ -562,6 +564,118 @@ test('installed app starts a synced queue only after an explicit action in Setti
   ]);
   expect(legacyCalls()).toBe(0);
 });
+
+test('installed app confirms a separate Sonos queue clear for only the selected room', async ({
+  page,
+  context,
+}) => {
+  await standalone(context);
+  const { playbackLinks, reports } = await service(context);
+  const legacyCalls = await roomDirectory(context);
+  const clears: unknown[] = [];
+  const queueEdits: unknown[] = [];
+  await context.route('**/wavelength.v1.DevicePlaybackService/GetDeviceQueue', (route) =>
+    route.fulfill({
+      json: {
+        deviceId: 'opaque-queue-id',
+        revision: 'r1',
+        state: 'idle',
+        items: [{ id: 'entry', trackId: 'song', title: 'Saved room song' }],
+      },
+    }),
+  );
+  await context.route('**/wavelength.v1.DevicePlaybackService/UpdateDeviceQueue', (route) => {
+    queueEdits.push(route.request().postDataJSON());
+    return route.fulfill({ json: {} });
+  });
+  await context.route('**/wavelength.v1.DevicePlaybackService/ClearNativeQueue', (route) => {
+    clears.push(route.request().postDataJSON());
+    return route.fulfill({ json: { status: 'NATIVE_QUEUE_CLEAR_STATUS_ACKNOWLEDGED' } });
+  });
+
+  await connect(page);
+  const before = await localQueue(page);
+  await openBedroomQueue(page);
+  const clear = page.getByRole('button', { name: 'Clear Sonos queue', exact: true });
+  const confirm = page.getByRole('button', { name: 'Confirm Sonos queue clear' });
+  await clear.click();
+  await expect(
+    page.getByRole('heading', { name: 'Clear the Sonos queue in Bedroom?' }),
+  ).toBeVisible();
+  await expect(page.getByText(/including tracks added outside Wavelength/)).toBeVisible();
+  await expect(page.getByText(/won’t change the Wavelength queue or Now Playing/)).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(clears).toEqual([]);
+  await clear.click();
+  await confirm.click();
+  await expect(page.getByText(/acknowledged the Sonos queue clear for Bedroom/)).toBeVisible();
+  await expect(page.getByText(/queue contents were not verified/)).toBeVisible();
+  await expect(page.getByText('1. Saved room song', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Clear pending songs' })).toBeEnabled();
+  expect(clears).toEqual([{ target: { roomIds: ['bed'] }, requestId: expect.any(String) }]);
+  expect(queueEdits).toEqual([]);
+  expect(legacyCalls()).toBe(0);
+  expect(playbackLinks).toEqual([]);
+  expect(reports.filter(({ method }) => !method.startsWith('List'))).toEqual([]);
+  expect(await localQueue(page)).toEqual(before);
+});
+
+test('installed app does not replay an offline Sonos clear and retries only the same request', async ({
+  page,
+  context,
+}) => {
+  await standalone(context);
+  await service(context);
+  await roomDirectory(context);
+  const clears: unknown[] = [];
+  await context.route('**/wavelength.v1.DevicePlaybackService/GetDeviceQueue', (route) =>
+    route.fulfill({ json: { revision: 'empty', state: 'idle' } }),
+  );
+  await context.route('**/wavelength.v1.DevicePlaybackService/ClearNativeQueue', (route) => {
+    clears.push(route.request().postDataJSON());
+    if (clears.length === 1) return route.fulfill({ status: 503, json: { code: 'unavailable' } });
+    return route.fulfill({ json: { status: 'NATIVE_QUEUE_CLEAR_STATUS_UNCONFIRMED' } });
+  });
+
+  await connect(page);
+  await openBedroomQueue(page);
+  await expect(page.getByText('This room queue is empty.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Clear pending songs' })).toBeDisabled();
+  const clear = page.getByRole('button', { name: 'Clear Sonos queue', exact: true });
+  const retry = page.getByRole('button', { name: 'Retry same Sonos queue clear' });
+  await context.setOffline(true);
+  await clear.click();
+  await page.getByRole('button', { name: 'Confirm Sonos queue clear' }).click();
+  await expect(retry).toBeEnabled();
+  expect(clears).toEqual([]);
+
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'Refresh room queue' }).click();
+  await expect(page.getByText('This room queue is empty.')).toBeVisible();
+  expect(clears).toEqual([]);
+  await expect(clear).toBeDisabled();
+  await retry.click();
+  await expect(retry).toBeEnabled();
+  expect(clears).toHaveLength(1);
+  await retry.click();
+  await expect(
+    page.getByText(/could not be confirmed. Check the queue in the Sonos app/),
+  ).toBeVisible();
+  await expect(clear).toBeDisabled();
+  await expect(retry).toHaveCount(0);
+  expect(clears).toEqual([
+    { target: { roomIds: ['bed'] }, requestId: expect.any(String) },
+    clears[0],
+  ]);
+});
+
+async function openBedroomQueue(page: Page) {
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  await page.getByRole('button', { name: 'Speaker queues', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Bedroom', exact: true }).click();
+  await page.getByRole('button', { name: 'View room queue', exact: true }).click();
+}
 
 async function downloadSong(page: Page) {
   await page.getByRole('tab', { name: 'Library', exact: true }).click();

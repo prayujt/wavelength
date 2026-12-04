@@ -2,7 +2,10 @@
   import { onMount } from 'svelte';
   import { Code, ConnectError } from '@connectrpc/connect';
   import { ArrowDown, ArrowUp, X } from '@lucide/svelte';
-  import type { DeviceQueue } from '../gen/wavelength/v1/deviceplayback_pb';
+  import {
+    NativeQueueClearStatus,
+    type DeviceQueue,
+  } from '../gen/wavelength/v1/deviceplayback_pb';
   import { duration } from '../lib/format';
   import { roomQueueOperation } from '../lib/room-queue-operation';
   import { api } from '../lib/session.svelte';
@@ -21,6 +24,7 @@
     name,
     trackId,
     title,
+    nativeClearRequests,
     disabled,
     onBusyChange,
   }: {
@@ -28,6 +32,7 @@
     name: string;
     trackId?: string;
     title?: string;
+    nativeClearRequests: Map<string, string>;
     disabled: boolean;
     onBusyChange: (busy: boolean) => void;
   } = $props();
@@ -41,7 +46,13 @@
   let error = $state('');
   let feedback = $state('');
   let retry = $state<ReturnType<typeof queueRequest>>();
-  let confirmation = $state<'clear' | 'replace'>();
+  let confirmation = $state<'clear' | 'replace' | 'clearNative'>();
+  let nativeSending = $state(false);
+  let nativeFeedback = $state('');
+  let nativeError = $state('');
+  const nativeTarget = $derived(
+    selector.target?.roomIds.length === 1 ? selector.target : undefined,
+  );
   let copies = $state<number | undefined>(1);
   let seekSeconds = $state<number>();
   const pending = $derived(queue ? pendingItems(queue) : []);
@@ -52,6 +63,7 @@
     disabled ||
       loading ||
       sending ||
+      nativeSending ||
       !queue?.revision ||
       !!retry ||
       !!confirmation,
@@ -120,7 +132,7 @@
   }
 
   async function send(request: ReturnType<typeof queueRequest>) {
-    if (disabled || sending || loading) return;
+    if (disabled || sending || nativeSending || loading) return;
     sending = true;
     onBusyChange(true);
     error = '';
@@ -182,6 +194,57 @@
     if (action === 'clear') run({ action });
     if (action === 'replace') add(action);
   }
+
+  async function clearNative() {
+    if (
+      confirmation !== 'clearNative' ||
+      !nativeTarget ||
+      disabled ||
+      sending ||
+      nativeSending
+    )
+      return;
+
+    confirmation = undefined;
+    nativeSending = true;
+    onBusyChange(true);
+    nativeError = '';
+    nativeFeedback = '';
+    const unconfirmed =
+      'Could not confirm the Sonos queue clear. Check the Sonos app before trying again.';
+    const target = nativeTarget;
+    const roomId = target.roomIds[0];
+    try {
+      // A manual retry after an uncertain outcome must reuse the same intent.
+      const requestId = nativeClearRequests.get(roomId) ?? crypto.randomUUID();
+      nativeClearRequests.set(roomId, requestId);
+      const { status } = await api.devicePlayback.clearNativeQueue(
+        { target, requestId },
+        { signal: controller.signal },
+      );
+      if (status === NativeQueueClearStatus.ACKNOWLEDGED) {
+        nativeClearRequests.delete(roomId);
+        nativeFeedback =
+          'Home Assistant acknowledged the clear request. The Sonos queue contents were not verified.';
+      } else if (status === NativeQueueClearStatus.REJECTED) {
+        nativeClearRequests.delete(roomId);
+        nativeError =
+          'The Sonos queue clear was rejected. Make sure the room is idle and ungrouped.';
+      } else {
+        nativeError = unconfirmed;
+      }
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      const code = ConnectError.from(cause).code;
+      nativeError =
+        code === Code.Unimplemented || code === Code.PermissionDenied
+          ? 'Clearing the Sonos queue is not available.'
+          : unconfirmed;
+    } finally {
+      nativeSending = false;
+      if (!controller.signal.aborted) onBusyChange(false);
+    }
+  }
 </script>
 
 <section
@@ -194,7 +257,11 @@
     {#if !unavailable}
       <button
         class="button secondary"
-        disabled={disabled || loading || sending}
+        disabled={disabled ||
+          loading ||
+          sending ||
+          nativeSending ||
+          confirmation === 'clearNative'}
         onclick={() => refresh()}>Refresh queue</button
       >
     {/if}
@@ -208,7 +275,10 @@
   {#if retry}
     <button
       class="button secondary"
-      disabled={disabled || sending}
+      disabled={disabled ||
+        sending ||
+        nativeSending ||
+        confirmation === 'clearNative'}
       onclick={() => retry && send(retry)}>Retry change</button
     >
   {/if}
@@ -339,7 +409,7 @@
         onclick={() => (confirmation = 'clear')}>Clear upcoming</button
       >
     </div>
-    {#if confirmation}
+    {#if confirmation === 'clear' || confirmation === 'replace'}
       <div class="queue-controls">
         <span
           >{confirmation === 'clear'
@@ -398,6 +468,47 @@
     {/if}
   {/if}
 </section>
+
+{#if nativeTarget}
+  <section
+    class="speaker-queue"
+    aria-label="Sonos queue"
+    aria-busy={nativeSending}
+  >
+    <div class="queue-heading">
+      <h3>Sonos queue</h3>
+      <button
+        class="button secondary"
+        disabled={disabled ||
+          loading ||
+          sending ||
+          nativeSending ||
+          !!confirmation}
+        onclick={() => (confirmation = 'clearNative')}>Clear Sonos queue</button
+      >
+    </div>
+    {#if confirmation === 'clearNative'}
+      <div class="queue-controls">
+        <p>
+          Clear the entire Sonos queue for <strong>{name}</strong>? This
+          includes items added in the Sonos app. It won’t change Wavelength
+          queue items or reset Now Playing. The room must be idle and ungrouped.
+        </p>
+        <button
+          class="button secondary"
+          onclick={() => (confirmation = undefined)}>Cancel</button
+        >
+        <button class="button primary" {disabled} onclick={clearNative}
+          >Confirm Sonos queue clear</button
+        >
+      </div>
+    {/if}
+    <p class="muted" role="status">
+      {nativeSending ? 'Sending Sonos queue clear request…' : nativeFeedback}
+    </p>
+    <Notice message={nativeError} />
+  </section>
+{/if}
 
 <style>
   .speaker-queue {
