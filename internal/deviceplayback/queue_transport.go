@@ -25,7 +25,7 @@ func (s *Service) reserveQueue(d *queueDevice) error {
 	if s.closed || s.ctx.Err() != nil {
 		return ErrUnavailable
 	}
-	if s.active[d.ID] != nil || s.queueActive[d.ID] {
+	if !s.reserveRooms(d.target) {
 		return ErrBusy
 	}
 	s.queueActive[d.ID] = true
@@ -36,6 +36,9 @@ func (s *Service) releaseQueue(d *queueDevice) {
 	d.run = nil
 	s.mu.Lock()
 	delete(s.queueActive, d.ID)
+	if s.active[d.ID] == nil {
+		s.releaseRooms(d.target)
+	}
 	s.mu.Unlock()
 }
 

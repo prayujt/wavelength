@@ -81,7 +81,7 @@ func (s *Service) queueDevice(owner, id string) (*queueDevice, error) {
 	if !publicID.MatchString(id) {
 		return nil, ErrInvalid
 	}
-	d := s.queues[id]
+	d := s.lookupTarget(id)
 	if d == nil {
 		return nil, ErrNotFound
 	}

@@ -55,6 +55,7 @@ type Service struct {
 	history                          listeningService
 	provider                         player
 	devices                          []target
+	rooms                            map[string]target // immutable configured single-room targets
 	owners                           map[string]struct{}
 	confirmInterval, observeInterval time.Duration
 	confirmAttempts, missedLimit     int
@@ -62,6 +63,7 @@ type Service struct {
 	requests                         map[requestKey]*playRequest
 	active                           map[string]*playRequest
 	queues                           map[string]*queueDevice
+	roomLeases                       map[string]bool
 	queueStore                       state.Store
 	queueTrack                       QueueTrackLookup
 	queueActive                      map[string]bool // shared arbitration with one-shot Play
@@ -86,12 +88,14 @@ func New(ctx context.Context, cfg Config, links *sharing.Service, history *liste
 func newService(ctx context.Context, provider player, links linkService, history listeningService, devices []target, owners map[string]struct{}) *Service {
 	ctx, cancel := context.WithCancel(ctx)
 	queues := make(map[string]*queueDevice, len(devices))
+	rooms := make(map[string]target, len(devices))
 	for _, device := range devices {
 		queues[device.ID] = &queueDevice{target: device}
+		rooms[device.ID] = device
 	}
-	return &Service{ctx: ctx, cancel: cancel, provider: provider, links: links, history: history, devices: devices, owners: owners,
+	return &Service{ctx: ctx, cancel: cancel, provider: provider, links: links, history: history, devices: devices, rooms: rooms, owners: owners,
 		confirmInterval: 500 * time.Millisecond, observeInterval: 3 * time.Second, confirmAttempts: 10, missedLimit: 4,
-		requests: make(map[requestKey]*playRequest), active: make(map[string]*playRequest), queues: queues, queueActive: make(map[string]bool)}
+		requests: make(map[requestKey]*playRequest), active: make(map[string]*playRequest), queues: queues, roomLeases: make(map[string]bool), queueActive: make(map[string]bool)}
 }
 
 // Close stops observers without stopping physical speakers or revoking audio they may still need.
@@ -124,18 +128,13 @@ func (s *Service) Play(ctx context.Context, owner, trackID, deviceID, id string)
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	var dst *target
-	for i := range s.devices {
-		if s.devices[i].ID == deviceID {
-			dst = &s.devices[i]
-			break
-		}
-	}
-	if dst == nil {
-		return Result{}, ErrNotFound
-	}
 	key := requestKey{owner, id}
 	s.mu.Lock()
+	d := s.queues[deviceID]
+	if d == nil {
+		s.mu.Unlock()
+		return Result{}, ErrNotFound
+	}
 	if s.closed || s.ctx.Err() != nil {
 		s.mu.Unlock()
 		return Result{}, ErrUnavailable
@@ -160,11 +159,15 @@ func (s *Service) Play(ctx context.Context, owner, trackID, deviceID, id string)
 		s.mu.Unlock()
 		return Result{}, ErrUnavailable
 	}
-	r := &playRequest{key: key, track: trackID, target: *dst, created: time.Now(), done: make(chan struct{})}
+	if !s.reserveRooms(d.target) {
+		s.mu.Unlock()
+		return Result{}, ErrBusy
+	}
+	r := &playRequest{key: key, track: trackID, target: d.target, created: time.Now(), done: make(chan struct{})}
 	s.requests[key], s.active[deviceID] = r, r
 	s.wg.Add(1)
 	s.mu.Unlock()
-	go s.run(r)
+	go s.run(d, r)
 	return await(ctx, r)
 }
 
@@ -177,9 +180,16 @@ func await(ctx context.Context, r *playRequest) (Result, error) {
 	}
 }
 
-func (s *Service) run(r *playRequest) {
+func (s *Service) run(d *queueDevice, r *playRequest) {
 	defer s.wg.Done()
-	defer func() { s.mu.Lock(); delete(s.active, r.target.ID); s.mu.Unlock() }()
+	defer func() {
+		s.mu.Lock()
+		delete(s.active, d.ID)
+		if !s.queueActive[d.ID] {
+			s.releaseRooms(d.target)
+		}
+		s.mu.Unlock()
+	}()
 	reply := func(v Result, err error) { r.result, r.err = v, err; close(r.done) }
 	before, err := s.provider.state(s.ctx, r.target.entity)
 	if err != nil || before.State == "unavailable" || before.State == "unknown" || !before.PlaySupported {
@@ -224,7 +234,6 @@ func (s *Service) run(r *playRequest) {
 	id := fmt.Sprintf("ha-%x", sha256.Sum256([]byte(r.key.owner+"\x00"+r.key.id)))
 	run := &queueRun{owner: r.key.owner, directTrack: r.track, link: link, progress: newPlaybackProgress(first, time.Now())}
 	s.startQueueHistory(run, r.track, id)
-	d := s.queues[r.target.ID]
 	d.mu.Lock()
 	d.run = run
 	d.mu.Unlock()
