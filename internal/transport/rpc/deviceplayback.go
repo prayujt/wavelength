@@ -150,6 +150,28 @@ func deviceQueueMessage(q deviceplayback.QueueSnapshot) *pb.DeviceQueue {
 	return out
 }
 
+func (s *devicePlaybackService) ClearNativeQueue(ctx context.Context, r *connect.Request[pb.ClearNativeQueueRequest]) (*connect.Response[pb.ClearNativeQueueResponse], error) {
+	owner, err := auth.PersonalID(ctx, true)
+	if err != nil {
+		return nil, failure(err)
+	}
+	if s.devices == nil {
+		return nil, devicePlaybackError(deviceplayback.ErrDisabled)
+	}
+	result, err := s.devices.ClearNativeQueue(ctx, owner, r.Msg.GetTarget().GetRoomIds(), r.Msg.GetRequestId())
+	if err != nil {
+		return nil, devicePlaybackError(err)
+	}
+	status := pb.NativeQueueClearStatus_NATIVE_QUEUE_CLEAR_STATUS_UNCONFIRMED
+	switch result {
+	case "acknowledged":
+		status = pb.NativeQueueClearStatus_NATIVE_QUEUE_CLEAR_STATUS_ACKNOWLEDGED
+	case "rejected":
+		status = pb.NativeQueueClearStatus_NATIVE_QUEUE_CLEAR_STATUS_REJECTED
+	}
+	return connect.NewResponse(&pb.ClearNativeQueueResponse{Status: status}), nil
+}
+
 func devicePlaybackError(err error) error {
 	switch {
 	case errors.Is(err, deviceplayback.ErrDisabled):

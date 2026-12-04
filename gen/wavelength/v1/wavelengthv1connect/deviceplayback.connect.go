@@ -48,6 +48,9 @@ const (
 	// DevicePlaybackServiceUpdateDeviceQueueProcedure is the fully-qualified name of the
 	// DevicePlaybackService's UpdateDeviceQueue RPC.
 	DevicePlaybackServiceUpdateDeviceQueueProcedure = "/wavelength.v1.DevicePlaybackService/UpdateDeviceQueue"
+	// DevicePlaybackServiceClearNativeQueueProcedure is the fully-qualified name of the
+	// DevicePlaybackService's ClearNativeQueue RPC.
+	DevicePlaybackServiceClearNativeQueueProcedure = "/wavelength.v1.DevicePlaybackService/ClearNativeQueue"
 )
 
 // DevicePlaybackServiceClient is a client for the wavelength.v1.DevicePlaybackService service.
@@ -57,6 +60,7 @@ type DevicePlaybackServiceClient interface {
 	PlayOnDevice(context.Context, *connect.Request[v1.PlayOnDeviceRequest]) (*connect.Response[v1.PlayOnDeviceResponse], error)
 	GetDeviceQueue(context.Context, *connect.Request[v1.GetDeviceQueueRequest]) (*connect.Response[v1.DeviceQueue], error)
 	UpdateDeviceQueue(context.Context, *connect.Request[v1.UpdateDeviceQueueRequest]) (*connect.Response[v1.DeviceQueue], error)
+	ClearNativeQueue(context.Context, *connect.Request[v1.ClearNativeQueueRequest]) (*connect.Response[v1.ClearNativeQueueResponse], error)
 }
 
 // NewDevicePlaybackServiceClient constructs a client for the wavelength.v1.DevicePlaybackService
@@ -100,6 +104,12 @@ func NewDevicePlaybackServiceClient(httpClient connect.HTTPClient, baseURL strin
 			connect.WithSchema(devicePlaybackServiceMethods.ByName("UpdateDeviceQueue")),
 			connect.WithClientOptions(opts...),
 		),
+		clearNativeQueue: connect.NewClient[v1.ClearNativeQueueRequest, v1.ClearNativeQueueResponse](
+			httpClient,
+			baseURL+DevicePlaybackServiceClearNativeQueueProcedure,
+			connect.WithSchema(devicePlaybackServiceMethods.ByName("ClearNativeQueue")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -110,6 +120,7 @@ type devicePlaybackServiceClient struct {
 	playOnDevice        *connect.Client[v1.PlayOnDeviceRequest, v1.PlayOnDeviceResponse]
 	getDeviceQueue      *connect.Client[v1.GetDeviceQueueRequest, v1.DeviceQueue]
 	updateDeviceQueue   *connect.Client[v1.UpdateDeviceQueueRequest, v1.DeviceQueue]
+	clearNativeQueue    *connect.Client[v1.ClearNativeQueueRequest, v1.ClearNativeQueueResponse]
 }
 
 // ListPlaybackDevices calls wavelength.v1.DevicePlaybackService.ListPlaybackDevices.
@@ -137,6 +148,11 @@ func (c *devicePlaybackServiceClient) UpdateDeviceQueue(ctx context.Context, req
 	return c.updateDeviceQueue.CallUnary(ctx, req)
 }
 
+// ClearNativeQueue calls wavelength.v1.DevicePlaybackService.ClearNativeQueue.
+func (c *devicePlaybackServiceClient) ClearNativeQueue(ctx context.Context, req *connect.Request[v1.ClearNativeQueueRequest]) (*connect.Response[v1.ClearNativeQueueResponse], error) {
+	return c.clearNativeQueue.CallUnary(ctx, req)
+}
+
 // DevicePlaybackServiceHandler is an implementation of the wavelength.v1.DevicePlaybackService
 // service.
 type DevicePlaybackServiceHandler interface {
@@ -145,6 +161,7 @@ type DevicePlaybackServiceHandler interface {
 	PlayOnDevice(context.Context, *connect.Request[v1.PlayOnDeviceRequest]) (*connect.Response[v1.PlayOnDeviceResponse], error)
 	GetDeviceQueue(context.Context, *connect.Request[v1.GetDeviceQueueRequest]) (*connect.Response[v1.DeviceQueue], error)
 	UpdateDeviceQueue(context.Context, *connect.Request[v1.UpdateDeviceQueueRequest]) (*connect.Response[v1.DeviceQueue], error)
+	ClearNativeQueue(context.Context, *connect.Request[v1.ClearNativeQueueRequest]) (*connect.Response[v1.ClearNativeQueueResponse], error)
 }
 
 // NewDevicePlaybackServiceHandler builds an HTTP handler from the service implementation. It
@@ -184,6 +201,12 @@ func NewDevicePlaybackServiceHandler(svc DevicePlaybackServiceHandler, opts ...c
 		connect.WithSchema(devicePlaybackServiceMethods.ByName("UpdateDeviceQueue")),
 		connect.WithHandlerOptions(opts...),
 	)
+	devicePlaybackServiceClearNativeQueueHandler := connect.NewUnaryHandler(
+		DevicePlaybackServiceClearNativeQueueProcedure,
+		svc.ClearNativeQueue,
+		connect.WithSchema(devicePlaybackServiceMethods.ByName("ClearNativeQueue")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/wavelength.v1.DevicePlaybackService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case DevicePlaybackServiceListPlaybackDevicesProcedure:
@@ -196,6 +219,8 @@ func NewDevicePlaybackServiceHandler(svc DevicePlaybackServiceHandler, opts ...c
 			devicePlaybackServiceGetDeviceQueueHandler.ServeHTTP(w, r)
 		case DevicePlaybackServiceUpdateDeviceQueueProcedure:
 			devicePlaybackServiceUpdateDeviceQueueHandler.ServeHTTP(w, r)
+		case DevicePlaybackServiceClearNativeQueueProcedure:
+			devicePlaybackServiceClearNativeQueueHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -223,4 +248,8 @@ func (UnimplementedDevicePlaybackServiceHandler) GetDeviceQueue(context.Context,
 
 func (UnimplementedDevicePlaybackServiceHandler) UpdateDeviceQueue(context.Context, *connect.Request[v1.UpdateDeviceQueueRequest]) (*connect.Response[v1.DeviceQueue], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wavelength.v1.DevicePlaybackService.UpdateDeviceQueue is not implemented"))
+}
+
+func (UnimplementedDevicePlaybackServiceHandler) ClearNativeQueue(context.Context, *connect.Request[v1.ClearNativeQueueRequest]) (*connect.Response[v1.ClearNativeQueueResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("wavelength.v1.DevicePlaybackService.ClearNativeQueue is not implemented"))
 }

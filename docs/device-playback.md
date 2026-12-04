@@ -154,7 +154,7 @@ external source or an incompatible group; it holds the queue if the destination
 changes while it is playing. Overlapping targets cannot play independently at
 the same time. Stopping Wavelength playback does not undo a Home Assistant
 group. To play those rooms independently again, ungroup them in Home Assistant
-or Sonos first. The local player and native Sonos queues are separate.
+or Sonos first.
 
 For MCP, read with `get_device_queue` and this input:
 
@@ -180,6 +180,36 @@ with a new request ID. Other structured operations are `move`, `remove`,
 The old flat action parameters remain accepted, but cannot be mixed with the
 structured form. Retry an uncertain mutation with the identical operation and
 request ID; do not interpret acceptance as verified playback.
+
+## Sonos native queue
+
+Wavelength's local player queue, Wavelength's room queue, and the speaker's
+native Sonos queue are independent. A Wavelength room queue sends one stream at
+a time and advances server-side. It does not mirror its pending entries into
+Sonos, import Sonos entries, or overwrite them when you clear Wavelength's
+queue. The Sonos Now Playing view can still show a source separately from its
+native queue.
+
+Use **Clear Sonos queue** only to remove the entire native queue, including
+entries added outside Wavelength. This separate operation uses Home Assistant's
+`media_player.clear_playlist`. It requires one configured, idle, ungrouped room
+which advertises support; Wavelength refuses a room with active playback or a
+Wavelength transport reservation. It does not join rooms, issue a stop, reset
+Now Playing, or change the Wavelength room queue. This is not a synchronization
+feature or a way to clear both queues with one command.
+
+Connect provides `ClearNativeQueue`; MCP provides `clear_native_queue`
+(`wavelength:write`) with one explicit `target` and a `request_id`:
+
+```json
+{"target":{"room_ids":["bedroom"]},"request_id":"example-native-clear"}
+```
+
+`acknowledged` means Home Assistant accepted the clear, not that Wavelength
+independently read the native queue back. Check the Sonos queue itself when that
+distinction matters. If the response is uncertain, retry only with the same
+request ID, or check Sonos instead. Do not send a fresh request merely to confirm
+the first clear.
 
 ## Breaking MCP changes
 

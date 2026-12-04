@@ -11,6 +11,7 @@ service DevicePlaybackService {
   rpc PlayOnDevice(PlayOnDeviceRequest) returns (PlayOnDeviceResponse);
   rpc GetDeviceQueue(GetDeviceQueueRequest) returns (DeviceQueue);
   rpc UpdateDeviceQueue(UpdateDeviceQueueRequest) returns (DeviceQueue);
+  rpc ClearNativeQueue(ClearNativeQueueRequest) returns (ClearNativeQueueResponse);
 }
 
 message ListPlaybackDevicesRequest {}
@@ -157,6 +158,25 @@ message SetQueueRepeat {
 }
 
 message ClearPendingQueue {}
+
+message ClearNativeQueueRequest {
+  // Exactly one configured, idle, ungrouped room. This does not group speakers.
+  PlaybackTarget target = 1;
+  // Retry this exact intent with the same ID. Never retry uncertainty with a new ID.
+  string request_id = 2;
+}
+
+enum NativeQueueClearStatus {
+  NATIVE_QUEUE_CLEAR_STATUS_UNSPECIFIED = 0;
+  // Home Assistant acknowledged the command; not an independent queue readback.
+  NATIVE_QUEUE_CLEAR_STATUS_ACKNOWLEDGED = 1;
+  NATIVE_QUEUE_CLEAR_STATUS_UNCONFIRMED = 2;
+  NATIVE_QUEUE_CLEAR_STATUS_REJECTED = 3;
+}
+
+message ClearNativeQueueResponse {
+  NativeQueueClearStatus status = 1;
+}
 
 message QueueTransport {
   enum Action {
