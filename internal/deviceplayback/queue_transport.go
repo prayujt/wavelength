@@ -81,8 +81,9 @@ func (s *Service) queueTransport(ctx context.Context, d *queueDevice, owner stri
 			consumeCurrent(&q)
 			q.State, q.StatusReason = "idle", ""
 		case "start", "skip":
-			previous := q
+			var skipped QueueSnapshot
 			if c.Action == "skip" {
+				skipped = q
 				consumeCurrent(&q)
 			}
 			if len(q.Items) == 0 {
@@ -95,11 +96,7 @@ func (s *Service) queueTransport(ctx context.Context, d *queueDevice, owner stri
 			if err := s.reserveQueue(d); err != nil {
 				return QueueSnapshot{}, err
 			}
-			var source handoffSource
-			route, err := s.preflight(ctx, d.target, "")
-			if errors.Is(err, ErrBusy) && c.Action == "skip" {
-				route, source, err = s.recoverPausedSkip(ctx, d, owner, previous)
-			}
+			route, source, err := s.preflightStart(ctx, d, owner, skipped)
 			if err != nil {
 				s.releaseQueue(d)
 				return QueueSnapshot{}, err
@@ -373,9 +370,7 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, startDeadline, expire
 		}
 		// Sonos can still report the paused stream we just replaced. Wait for
 		// the new grant within the same startup deadline, without resending play.
-		if err == nil && (next.State == "playing" || next.State == "paused") &&
-			next.ContentID != "" && !next.hasContent(run.link.URL) &&
-			!(run.startSource.pausedReset && run.startSource.allows(next)) {
+		if err == nil && run.startSource.replacedByOtherPlayback(next, run.link.URL) {
 			s.abandonQueue(d, run, &q, "held", "source_changed", false)
 			return false
 		}
