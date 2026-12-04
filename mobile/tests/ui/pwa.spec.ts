@@ -235,9 +235,118 @@ async function connect(page: Page) {
     )
     .toBe(true);
 }
+function legacySpeakerDirectory(context: BrowserContext) {
+  return context.route('**/wavelength.v1.DevicePlaybackService/ListPlaybackRooms', (route) =>
+    route.fulfill({ status: 501, json: { code: 'unimplemented' } }),
+  );
+}
+
+async function roomDirectory(context: BrowserContext) {
+  let legacyCalls = 0;
+  await context.route('**/wavelength.v1.DevicePlaybackService/ListPlaybackDevices', (route) => {
+    legacyCalls++;
+    return route.fulfill({ json: {} });
+  });
+  await context.route('**/wavelength.v1.DevicePlaybackService/ListPlaybackRooms', (route) =>
+    route.fulfill({
+      json: {
+        locations: [
+          {
+            id: 'home',
+            name: 'Home',
+            rooms: [
+              { id: 'bed', name: 'Bedroom' },
+              { id: 'den', name: 'Den' },
+            ],
+          },
+          { id: 'office', name: 'Office', rooms: [{ id: 'studio', name: 'Studio' }] },
+        ],
+      },
+    }),
+  );
+  return () => legacyCalls;
+}
+
+async function localQueue(page: Page) {
+  return page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve) => {
+      const request = indexedDB.open('wavelength-device-v1');
+      request.onsuccess = () => resolve(request.result);
+    });
+    const read = <T>(key: string) =>
+      new Promise<T | undefined>((resolve) => {
+        const request = database.transaction('state').objectStore('state').get(key);
+        request.onsuccess = () => resolve(request.result);
+      });
+    const account = await read<{ key: string }>('active-account');
+    if (!account) throw new Error('Expected a connected local account');
+    const result = await read(`account:${account.key}:queue`);
+    database.close();
+    return result;
+  });
+}
+
+test('installed app explicitly plays a single room or a same-location set', async ({
+  page,
+  context,
+}) => {
+  await standalone(context);
+  const { playbackLinks, reports } = await service(context);
+  const legacyCalls = await roomDirectory(context);
+  const plays: Record<string, unknown>[] = [];
+  await context.route('**/wavelength.v1.DevicePlaybackService/PlayOnDevice', (route) => {
+    plays.push(route.request().postDataJSON());
+    if (plays.length === 1) return route.fulfill({ status: 503, json: { code: 'unavailable' } });
+    return route.fulfill({ json: { status: 'playing' } });
+  });
+  await connect(page);
+  const before = await localQueue(page);
+  await page.getByRole('tab', { name: 'Library', exact: true }).click();
+  const open = async () => {
+    await page.getByRole('button', { name: 'More options for Weightless', exact: true }).click();
+    await page.getByRole('button', { name: 'Play on speaker', exact: true }).click();
+  };
+  await open();
+  await expect(page.getByRole('button', { name: 'Play in selected room' })).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Den', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Studio' })).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Bedroom' }).click();
+  await expect(page.getByText('Synced rooms: Bedroom + Den')).toBeVisible();
+  expect(plays).toHaveLength(0);
+  await page.getByRole('button', { name: 'Play in sync' }).click();
+  await page.getByRole('button', { name: 'Retry playback' }).click();
+  await expect(page.getByText('Playing on Bedroom + Den.')).toBeVisible();
+  expect(plays).toEqual([
+    {
+      trackId: expect.any(String),
+      target: { roomIds: ['bed', 'den'] },
+      requestId: expect.any(String),
+    },
+    plays[0],
+  ]);
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await open();
+  await page.getByRole('checkbox', { name: 'Den', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Den', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Studio' }).click();
+  await page.getByRole('button', { name: 'Play in selected room' }).click();
+  await expect(page.getByText('Playing on Studio.')).toBeVisible();
+  expect(plays[2]).toEqual({
+    trackId: plays[0].trackId,
+    target: { roomIds: ['studio'] },
+    requestId: expect.any(String),
+  });
+  expect(plays[2].requestId).not.toBe(plays[0].requestId);
+  expect(legacyCalls()).toBe(0);
+  expect(playbackLinks).toEqual([]);
+  expect(reports.filter(({ method }) => !method.startsWith('List'))).toEqual([]);
+  expect(await localQueue(page)).toEqual(before);
+});
+
 test('installed app plays on an explicitly selected speaker', async ({ page, context }) => {
   await standalone(context);
   await service(context);
+  await legacySpeakerDirectory(context);
   const plays: { trackId: string; deviceId: string; requestId: string }[] = [];
   await context.route('**/wavelength.v1.DevicePlaybackService/ListPlaybackDevices', (route) =>
     route.fulfill({
@@ -271,16 +380,15 @@ test('installed app adds copies, refreshes on conflict, and retries the exact qu
   context,
 }) => {
   await standalone(context);
-  await service(context);
+  const { playbackLinks, reports } = await service(context);
+  const legacyCalls = await roomDirectory(context);
+  const target = { roomIds: ['bed', 'den'] };
   const updates: Record<string, unknown>[] = [];
   const reads: Record<string, unknown>[] = [];
   let revision = 'r1';
-  await context.route('**/wavelength.v1.DevicePlaybackService/ListPlaybackDevices', (route) =>
-    route.fulfill({ json: { devices: [speaker] } }),
-  );
   await context.route('**/wavelength.v1.DevicePlaybackService/GetDeviceQueue', (route) => {
     reads.push(route.request().postDataJSON());
-    return route.fulfill({ json: { deviceId: 'bed', revision, state: 'idle' } });
+    return route.fulfill({ json: { deviceId: 'group', revision, state: 'idle' } });
   });
   await context.route('**/wavelength.v1.DevicePlaybackService/UpdateDeviceQueue', (route) => {
     const command = route.request().postDataJSON();
@@ -292,12 +400,12 @@ test('installed app adds copies, refreshes on conflict, and retries the exact qu
     if (updates.length === 2) return route.fulfill({ status: 503, json: { code: 'unavailable' } });
     return route.fulfill({
       json: {
-        deviceId: 'bed',
+        deviceId: 'group',
         revision: 'r3',
         state: 'idle',
         items: ['one', 'two'].map((id) => ({
           id,
-          trackId: command.tracks[0].trackId,
+          trackId: command.operation.place.tracks[0].trackId,
           title: 'Weightless',
         })),
       },
@@ -305,43 +413,50 @@ test('installed app adds copies, refreshes on conflict, and retries the exact qu
   });
 
   await connect(page);
+  const before = await localQueue(page);
   await page.getByRole('tab', { name: 'Library', exact: true }).click();
   await page.getByRole('button', { name: 'More options for Weightless', exact: true }).click();
-  const append = page.getByRole('button', { name: 'Add to speaker queue', exact: true });
-  await append.click();
+  await page.getByRole('button', { name: 'Add to speaker queue', exact: true }).click();
+  const append = page.getByRole('button', { name: 'Add to synced queue', exact: true });
   expect(reads).toHaveLength(0);
-  await page.getByRole('radio', { name: 'Bedroom', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Bedroom' }).click();
+  await page.getByRole('checkbox', { name: 'Den' }).click();
   expect(updates).toHaveLength(0);
-  await page.getByRole('button', { name: 'View selected speaker queue' }).click();
+  await page.getByRole('button', { name: 'View synced queue' }).click();
   await page.getByRole('button', { name: 'More copies' }).click();
   await expect(page.getByText('Copies: 2')).toBeVisible();
   await append.click();
   await expect(page.getByText(/queue changed/)).toBeVisible();
   await expect(append).toBeEnabled();
-  expect(reads).toEqual([{ deviceId: 'bed' }, { deviceId: 'bed' }]);
+  expect(reads).toEqual([{ target }, { target }]);
   expect(updates).toEqual([
     {
-      deviceId: 'bed',
+      target,
       expectedRevision: 'r1',
       requestId: expect.any(String),
-      action: 'append',
-      tracks: [{ trackId: expect.any(String), copies: 2 }],
+      operation: {
+        place: { placement: 'PLACEMENT_END', tracks: [{ trackId: expect.any(String), copies: 2 }] },
+      },
     },
   ]);
   await append.click();
   await expect(page.getByText(/could not be confirmed/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'More copies' })).toBeDisabled();
   await page.getByRole('button', { name: 'Retry same request' }).click();
-  await expect(page.getByText('2 copies added to the queue on Bedroom.')).toBeVisible();
+  await expect(page.getByText('2 copies added to the queue on Bedroom + Den.')).toBeVisible();
   expect(updates[1]).toMatchObject({
-    action: 'append',
+    target,
     expectedRevision: 'r2',
-    tracks: updates[0].tracks,
+    operation: updates[0].operation,
   });
   expect(updates[1].requestId).not.toBe(updates[0].requestId);
   expect(updates[2]).toEqual(updates[1]);
   await expect(page.getByText('1. Weightless', { exact: true })).toBeVisible();
   await expect(page.getByText('2. Weightless', { exact: true })).toBeVisible();
+  expect(legacyCalls()).toBe(0);
+  expect(playbackLinks).toEqual([]);
+  expect(reports.filter(({ method }) => !method.startsWith('List'))).toEqual([]);
+  expect(await localQueue(page)).toEqual(before);
 });
 
 test('installed app manages duplicate entries by item ID and never sends or replays an offline edit', async ({
@@ -350,6 +465,7 @@ test('installed app manages duplicate entries by item ID and never sends or repl
 }) => {
   await standalone(context);
   await service(context);
+  await legacySpeakerDirectory(context);
   const updates: Record<string, unknown>[] = [];
   const items = ['one', 'two', 'three'].map((id) => ({ id, trackId: 'same', title: 'Same song' }));
   let snapshot = { deviceId: 'bed', revision: 'r1', state: 'idle', items };
@@ -392,6 +508,57 @@ test('installed app manages duplicate entries by item ID and never sends or repl
   await page.getByRole('button', { name: 'Reload to check queue' }).click();
   await expect(page.getByRole('button', { name: 'Remove speaker song 3' })).toBeEnabled();
   expect(updates).toHaveLength(1);
+});
+
+test('installed app starts a synced queue only after an explicit action in Settings', async ({
+  page,
+  context,
+}) => {
+  await standalone(context);
+  await service(context);
+  const legacyCalls = await roomDirectory(context);
+  const reads: unknown[] = [];
+  const updates: unknown[] = [];
+  const snapshot = {
+    revision: 'r1',
+    state: 'idle',
+    items: [{ id: 'entry', trackId: 'song', title: 'Queued song' }],
+  };
+  await context.route('**/wavelength.v1.DevicePlaybackService/GetDeviceQueue', (route) => {
+    reads.push(route.request().postDataJSON());
+    return route.fulfill({ json: snapshot });
+  });
+  await context.route('**/wavelength.v1.DevicePlaybackService/UpdateDeviceQueue', (route) => {
+    updates.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { ...snapshot, revision: 'r2', state: 'playing', currentItemId: 'entry' },
+    });
+  });
+
+  await connect(page);
+  await page.getByRole('button', { name: 'Open settings' }).click();
+  await page.getByRole('button', { name: 'Speaker queues', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Bedroom' }).click();
+  await page.getByRole('checkbox', { name: 'Den' }).click();
+  expect(reads).toEqual([]);
+  await page.getByRole('button', { name: 'View synced queue' }).click();
+  await expect(page.getByRole('heading', { name: 'Bedroom + Den · Synced queue' })).toBeVisible();
+  const start = page.getByRole('button', { name: 'Start synced queue' });
+  await expect(start).toBeEnabled();
+  const target = { roomIds: ['bed', 'den'] };
+  expect(reads).toEqual([{ target }]);
+  expect(updates).toEqual([]);
+  await start.click();
+  await expect(page.getByRole('button', { name: 'Pause synced rooms' })).toBeEnabled();
+  expect(updates).toEqual([
+    {
+      target,
+      expectedRevision: 'r1',
+      requestId: expect.any(String),
+      operation: { transport: { action: 'ACTION_START' } },
+    },
+  ]);
+  expect(legacyCalls()).toBe(0);
 });
 
 async function downloadSong(page: Page) {
