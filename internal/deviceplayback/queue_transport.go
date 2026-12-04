@@ -12,6 +12,7 @@ import (
 
 type queueRun struct {
 	owner, item, session, directTrack string
+	route                             playbackRoute
 	link                              sharing.Link
 	progress                          playbackProgress
 	control                           string
@@ -50,12 +51,16 @@ func playAllowed(o observation) error {
 	if o.Grouped {
 		return ErrBusy
 	}
-	if o.State == "unknown" || o.State == "unavailable" || o.State == "" {
+	if !o.available() {
 		return ErrUnavailable
 	}
 	if !idleForPlay(o) {
 		return ErrBusy
 	}
+	return playSupport(o)
+}
+
+func playSupport(o observation) error {
 	if !o.PlaySupported && o.Features&featurePlayMedia == 0 {
 		return ErrUnsupported
 	}
@@ -87,12 +92,8 @@ func (s *Service) queueTransport(ctx context.Context, d *queueDevice, owner stri
 			if err := s.reserveQueue(d); err != nil {
 				return QueueSnapshot{}, err
 			}
-			before, err := s.provider.state(ctx, d.entity)
+			route, err := s.preflight(ctx, d.target, "")
 			if err != nil {
-				s.releaseQueue(d)
-				return QueueSnapshot{}, ErrUnavailable
-			}
-			if err := playAllowed(before); err != nil {
 				s.releaseQueue(d)
 				return QueueSnapshot{}, err
 			}
@@ -101,7 +102,7 @@ func (s *Service) queueTransport(ctx context.Context, d *queueDevice, owner stri
 				s.releaseQueue(d)
 				return QueueSnapshot{}, err
 			}
-			s.launchQueue(d, owner, q, "")
+			s.launchQueue(d, owner, q, route, handoffSource{})
 			return q, nil
 		default:
 			return QueueSnapshot{}, ErrBusy
@@ -118,11 +119,14 @@ func (s *Service) queueTransport(ctx context.Context, d *queueDevice, owner stri
 	if !ok {
 		return QueueSnapshot{}, ErrUnsupported
 	}
-	before, err := s.provider.state(ctx, d.entity)
-	if err != nil || before.State == "unknown" || before.State == "unavailable" {
+	before, err := s.observeRoute(ctx, d.target, run.route)
+	if errors.Is(err, ErrBusy) {
+		return QueueSnapshot{}, ErrBusy
+	}
+	if err != nil || !before.available() {
 		return QueueSnapshot{}, ErrUnavailable
 	}
-	if before.Grouped || !before.hasContent(run.link.URL) || (before.State != "playing" && before.State != "paused") {
+	if !before.hasContent(run.link.URL) || (before.State != "playing" && before.State != "paused") {
 		return QueueSnapshot{}, ErrBusy
 	}
 	var feature uint64
@@ -155,8 +159,13 @@ func (s *Service) queueTransport(ctx context.Context, d *queueDevice, owner stri
 	}
 	// From here use the service context: a caller disconnect cannot roll back a
 	// durable intent. Never retry a command after any transport error.
+	fresh, err := s.observeRoute(s.ctx, d.target, run.route)
+	if err != nil || fresh.State != before.State || !fresh.hasContent(run.link.URL) || fresh.Features&feature == 0 {
+		s.abandonQueue(d, run, &q, "held", "control_preflight_changed", false)
+		return q, nil
+	}
 	sentAt := time.Now()
-	if err := adapter.control(s.ctx, d.entity, c.Action, c.PositionMS); err != nil {
+	if err := adapter.control(s.ctx, run.route.coordinator, c.Action, c.PositionMS); err != nil {
 		if s.ctx.Err() != nil {
 			return q, nil
 		}
@@ -187,8 +196,8 @@ func consumeCurrent(q *QueueSnapshot) {
 }
 
 // Called under the device lock by an already-counted operation or worker.
-func (s *Service) launchQueue(d *queueDevice, owner string, q QueueSnapshot, priorURL string) {
-	run := &queueRun{owner: owner, item: q.CurrentItemID}
+func (s *Service) launchQueue(d *queueDevice, owner string, q QueueSnapshot, route playbackRoute, source handoffSource) {
+	run := &queueRun{owner: owner, item: q.CurrentItemID, route: route}
 	d.run = run
 	s.wg.Add(1)
 	go func() {
@@ -198,7 +207,7 @@ func (s *Service) launchQueue(d *queueDevice, owner string, q QueueSnapshot, pri
 			d.mu.Unlock()
 			return
 		}
-		ok := s.startQueueItem(d, run, q.Items[0], priorURL)
+		ok := s.startQueueItem(d, run, q.Items[0], source)
 		d.mu.Unlock()
 		if ok {
 			s.watchQueue(d, run)
@@ -219,7 +228,7 @@ func (s *Service) ownedSnapshot(d *queueDevice, run *queueRun) (QueueSnapshot, e
 	return q, nil
 }
 
-func (s *Service) startQueueItem(d *queueDevice, run *queueRun, item QueueItem, priorURL string) bool {
+func (s *Service) startQueueItem(d *queueDevice, run *queueRun, item QueueItem, source handoffSource) bool {
 	q, err := s.ownedSnapshot(d, run)
 	if err != nil {
 		s.releaseQueue(d)
@@ -235,17 +244,30 @@ func (s *Service) startQueueItem(d *queueDevice, run *queueRun, item QueueItem, 
 		return false
 	}
 	run.link = link
-	// Recheck immediately before play, even after an idle transition. For
-	// automatic handoff an idle sample with a new URI is not safe either.
-	before, err := s.provider.state(s.ctx, d.entity)
-	if err != nil || playAllowed(before) != nil || priorURL != "" && before.ContentID != "" && !before.hasContent(priorURL) {
-		s.abandonQueue(d, run, &q, "held", "speaker_not_idle", true)
-		return false
+	switch {
+	case source.recheck:
+		// Never regroup during automatic advance, including after an explicit skip.
+		before, err := s.observeRoute(s.ctx, d.target, run.route)
+		if err != nil || !source.allows(before) || playSupport(before) != nil {
+			s.abandonQueue(d, run, &q, "held", "speaker_not_idle", true)
+			return false
+		}
+	case len(d.members) != 0:
+		run.route, err = s.prepareGroup(s.ctx, d.target, run.route)
+		if err != nil {
+			s.abandonQueue(d, run, &q, "held", "group_unconfirmed", true)
+			return false
+		}
+	default:
+		if _, err := s.preflight(s.ctx, d.target, ""); err != nil {
+			s.abandonQueue(d, run, &q, "held", "speaker_not_idle", true)
+			return false
+		}
 	}
 	if s.ctx.Err() != nil {
 		return false
 	}
-	if err := s.provider.play(s.ctx, d.entity, link.URL); errors.Is(err, errRejected) {
+	if err := s.provider.play(s.ctx, run.route.coordinator, link.URL); errors.Is(err, errRejected) {
 		s.abandonQueue(d, run, &q, "held", "command_rejected", true)
 		return false
 	}
@@ -293,7 +315,7 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, attempts int, expires
 			return false
 		}
 	}
-	next, err := s.provider.state(s.ctx, d.entity)
+	next, err := s.observeRoute(s.ctx, d.target, run.route)
 	if s.ctx.Err() != nil {
 		return false
 	}
@@ -303,7 +325,7 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, attempts int, expires
 		return false
 	}
 	if run.progress.last.State == "" {
-		if err == nil && !next.Grouped && next.State == "playing" && next.hasContent(run.link.URL) {
+		if err == nil && next.State == "playing" && next.hasContent(run.link.URL) {
 			run.progress = newPlaybackProgress(next, now)
 			q.State = "playing"
 			if !s.persistObservation(d, run, &q) {
@@ -312,21 +334,25 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, attempts int, expires
 			s.startQueueHistory(run, q.Items[0].TrackID, "ha-queue-"+rand.Text())
 			return true
 		}
-		if attempts >= s.confirmAttempts || err == nil && next.Grouped {
+		if attempts >= s.confirmAttempts || errors.Is(err, ErrBusy) {
 			s.abandonQueue(d, run, &q, "unknown", "start_unconfirmed", false)
 			return false
 		}
 		return true
 	}
-	if err != nil || next.State == "unknown" || next.State == "unavailable" || next.State == "" {
-		return s.missQueue(d, run, &q)
-	}
-	if next.Grouped {
+	if errors.Is(err, ErrBusy) {
 		s.abandonQueue(d, run, &q, "held", "speaker_grouped", false)
 		return false
 	}
+	if err != nil || !next.available() {
+		return s.missQueue(d, run, &q)
+	}
 	matching := next.hasContent(run.link.URL)
-	if !matching && next.ContentID != "" {
+	staleIdle := !matching && next.ContentID != "" && run.item != "" && run.control == "" &&
+		next.idleWithoutMedia() && sameOriginPlaybackURL(next.ContentID, run.link.URL) && run.progress.last.hasContent(run.link.URL)
+	naturalEnd := next.State == "idle" && run.item != "" && run.control == "" && (matching || next.ContentID == "" || staleIdle) &&
+		run.progress.naturalEnd(next, matching, now, s.observeInterval)
+	if !matching && next.ContentID != "" && !(staleIdle && naturalEnd) {
 		s.abandonQueue(d, run, &q, "held", "source_changed", true)
 		return false
 	}
@@ -354,10 +380,10 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, attempts int, expires
 				outcome = "skipped"
 			}
 			s.finishRun(run, outcome)
-			s.advanceQueue(d, run, &q, run.control)
-		} else if next.State == "idle" && run.control == "" && run.progress.naturalEnd(next, matching, now, s.observeInterval) {
+			s.advanceQueue(d, run, &q, run.control, handoffSource{recheck: true, contentID: next.ContentID})
+		} else if naturalEnd {
 			s.finishRun(run, "completed")
-			s.advanceQueue(d, run, &q, "completed")
+			s.advanceQueue(d, run, &q, "completed", handoffSource{recheck: true, contentID: next.ContentID, staleIdle: staleIdle})
 		} else {
 			if run.progress.missed == 0 && run.control == "" {
 				s.finishRun(run, "stopped")
@@ -435,7 +461,7 @@ func (s *Service) abandonQueue(d *queueDevice, run *queueRun, q *QueueSnapshot, 
 	s.releaseQueue(d)
 }
 
-func (s *Service) advanceQueue(d *queueDevice, run *queueRun, q *QueueSnapshot, cause string) {
+func (s *Service) advanceQueue(d *queueDevice, run *queueRun, q *QueueSnapshot, cause string, source handoffSource) {
 	current := q.Items[0]
 	if cause != "completed" || q.RepeatMode != "one" {
 		consumeCurrent(q)
@@ -456,7 +482,7 @@ func (s *Service) advanceQueue(d *queueDevice, run *queueRun, q *QueueSnapshot, 
 		return
 	}
 	if start {
-		s.launchQueue(d, run.owner, *q, run.link.URL)
+		s.launchQueue(d, run.owner, *q, run.route, source)
 	} else {
 		s.releaseQueue(d)
 	}

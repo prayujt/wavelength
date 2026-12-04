@@ -191,13 +191,12 @@ func (s *Service) run(d *queueDevice, r *playRequest) {
 		s.mu.Unlock()
 	}()
 	reply := func(v Result, err error) { r.result, r.err = v, err; close(r.done) }
-	before, err := s.provider.state(s.ctx, r.target.entity)
-	if err != nil || before.State == "unavailable" || before.State == "unknown" || !before.PlaySupported {
-		reply(Result{}, ErrUnavailable)
-		return
-	}
-	if before.Grouped || before.State == "playing" || before.State == "paused" || before.State == "buffering" {
-		reply(Result{}, ErrBusy)
+	route, err := s.preflight(s.ctx, r.target, "")
+	if err != nil {
+		if len(d.members) == 0 && errors.Is(err, ErrUnsupported) {
+			err = ErrUnavailable // preserve the legacy one-shot response
+		}
+		reply(Result{}, err)
 		return
 	}
 	link, err := s.links.CreatePlayback(s.ctx, r.key.owner, r.track, grantLifetime)
@@ -209,7 +208,15 @@ func (s *Service) run(d *queueDevice, r *playRequest) {
 		reply(Result{}, ErrUnavailable)
 		return
 	}
-	if err := s.provider.play(s.ctx, r.target.entity, link.URL); errors.Is(err, errRejected) {
+	if len(d.members) != 0 {
+		route, err = s.prepareGroup(s.ctx, r.target, route)
+		if err != nil {
+			s.revoke(r, link.Grant.ID)
+			reply(Result{}, err)
+			return
+		}
+	}
+	if err := s.provider.play(s.ctx, route.coordinator, link.URL); errors.Is(err, errRejected) {
 		s.revoke(r, link.Grant.ID)
 		reply(Result{}, ErrUnavailable)
 		return
@@ -220,8 +227,11 @@ func (s *Service) run(d *queueDevice, r *playRequest) {
 		if !wait(s.ctx, s.confirmInterval) {
 			break
 		}
-		sample, err := s.provider.state(s.ctx, r.target.entity)
-		if err == nil && !sample.Grouped && sample.State == "playing" && sample.hasContent(link.URL) {
+		sample, err := s.observeRoute(s.ctx, r.target, route)
+		if errors.Is(err, ErrBusy) {
+			break
+		}
+		if err == nil && sample.State == "playing" && sample.hasContent(link.URL) {
 			first = sample
 			break
 		}
@@ -232,7 +242,7 @@ func (s *Service) run(d *queueDevice, r *playRequest) {
 	}
 	// Namespace remote-play keys so they cannot collide with app-generated listen IDs.
 	id := fmt.Sprintf("ha-%x", sha256.Sum256([]byte(r.key.owner+"\x00"+r.key.id)))
-	run := &queueRun{owner: r.key.owner, directTrack: r.track, link: link, progress: newPlaybackProgress(first, time.Now())}
+	run := &queueRun{owner: r.key.owner, directTrack: r.track, route: route, link: link, progress: newPlaybackProgress(first, time.Now())}
 	s.startQueueHistory(run, r.track, id)
 	d.mu.Lock()
 	d.run = run
