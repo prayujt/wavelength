@@ -282,7 +282,9 @@ async function localQueue(page: Page) {
     if (!account) throw new Error('Expected a connected local account');
     const result = await read(`account:${account.key}:queue`);
     database.close();
-    return result;
+    // Initial hydration may persist the default empty queue while the test is
+    // running. An absent record and an empty object represent the same queue.
+    return result ?? {};
   });
 }
 
