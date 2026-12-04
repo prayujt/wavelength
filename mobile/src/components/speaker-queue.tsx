@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { ArrowDown, ArrowUp, Minus, Plus, Trash2 } from 'lucide-react-native';
 import type { DeviceQueue } from '../gen/wavelength/v1/deviceplayback_pb';
+import { nativeQueueClearError, nativeQueueClearResult } from '../core/native-queue';
 import type { PlaybackDestination } from '../core/playback-destination';
 import { clock } from '../core/queue';
 import {
@@ -20,6 +21,7 @@ import { color } from '../lib/theme';
 import { Button, IconButton, Txt } from './ui';
 
 type TrackIntent = { action: QueueTrackAction; trackId: string };
+type NativeClearCommand = { target: { roomIds: string[] }; requestId: string };
 
 export function SpeakerQueue({
   destination,
@@ -39,17 +41,23 @@ export function SpeakerQueue({
   const api = useAPI();
   const { address, kind, name, locationName } = destination;
   const legacy = kind === 'speaker';
+  const nativeTarget =
+    !track && kind === 'room' && address.target?.roomIds.length === 1 ? address.target : undefined;
   const subject = kind === 'synced' ? 'synced rooms' : kind;
   const queueName = kind === 'synced' ? 'Synced queue' : legacy ? 'Speaker queue' : 'Room queue';
   const queueLabel = queueName.toLowerCase();
   const [queue, setQueue] = useState<DeviceQueue>();
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [sending, setSending] = useState(false);
+  const [sendingOperation, setSending] = useState<'wavelength' | 'native'>();
+  const sending = !!sendingOperation;
   const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
   const [retry, setRetry] = useState<QueueCommand>();
-  const [confirm, setConfirm] = useState<'clear' | 'replace'>();
+  const [confirm, setConfirm] = useState<'clear' | 'replace' | 'native'>();
+  const [nativeNotice, setNativeNotice] = useState('');
+  const [nativeUnconfirmed, setNativeUnconfirmed] = useState(false);
+  const [nativeRetry, setNativeRetry] = useState<NativeClearCommand>();
   const [submitted, setSubmitted] = useState(false);
   const [copies, setCopies] = useState(1);
   const [seconds, setSeconds] = useState('');
@@ -91,7 +99,7 @@ export function SpeakerQueue({
     if (pending.current || reading.current || !queue?.revision || submitted || (retry && edit))
       return;
     pending.current = true;
-    setSending(true);
+    setSending('wavelength');
     onSending(true);
     setNotice('');
     setConfirm(undefined);
@@ -122,7 +130,38 @@ export function SpeakerQueue({
       }
     } finally {
       pending.current = false;
-      setSending(false);
+      setSending(undefined);
+      onSending(false);
+    }
+  }
+
+  async function clearNative(retryCommand?: NativeClearCommand) {
+    if (!nativeTarget || pending.current || nativeUnconfirmed || retry) return;
+    if (!retryCommand && (confirm !== 'native' || nativeRetry)) return;
+    pending.current = true;
+    setSending('native');
+    onSending(true);
+    setConfirm(undefined);
+    setNativeNotice('Sending Sonos queue clear request…');
+    let command = retryCommand;
+    try {
+      command ??= { target: nativeTarget, requestId: Crypto.randomUUID() };
+      const { status } = await api.devicePlayback.clearNativeQueue(command, { timeoutMs: 30000 });
+      const result = nativeQueueClearResult(status, name);
+      setNativeNotice(result.message);
+      setNativeUnconfirmed(!!result.unconfirmed);
+      setNativeRetry(undefined);
+    } catch (error) {
+      const failure = nativeQueueClearError(error);
+      setNativeNotice(
+        failure.retry && !command
+          ? 'Could not prepare the Sonos queue clear request.'
+          : failure.message,
+      );
+      setNativeRetry(failure.retry ? command : undefined);
+    } finally {
+      pending.current = false;
+      setSending(undefined);
       onSending(false);
     }
   }
@@ -179,7 +218,7 @@ export function SpeakerQueue({
         {!!notice && <Txt>{notice}</Txt>}
         {loading && <Txt muted>Loading {queueLabel}…</Txt>}
         {!!loadError && <Txt>{loadError}</Txt>}
-        {sending && <Txt muted>Sending {queueLabel} request…</Txt>}
+        {sendingOperation === 'wavelength' && <Txt muted>Sending {queueLabel} request…</Txt>}
       </View>
       {retry && <Button title="Retry same request" disabled={sending} onPress={() => send()} />}
       {queue && (
@@ -313,7 +352,7 @@ export function SpeakerQueue({
               )}
             </View>
           )}
-          {confirm && (
+          {(confirm === 'clear' || confirm === 'replace') && (
             <View style={s.card}>
               <Txt weight="bold">
                 {confirm === 'clear'
@@ -384,6 +423,50 @@ export function SpeakerQueue({
             );
           })}
         </>
+      )}
+      {nativeTarget && (
+        <View style={s.card}>
+          <Txt accessibilityRole="header" weight="bold">
+            Sonos queue
+          </Txt>
+          {confirm === 'native' ? (
+            <>
+              <Txt accessibilityRole="header" weight="bold">
+                Clear the Sonos queue in {name}?
+              </Txt>
+              <Txt muted>
+                This removes every entry from the Sonos queue in {name}, including tracks added
+                outside Wavelength. It won’t change the Wavelength queue or Now Playing. The room
+                must be idle and ungrouped.
+              </Txt>
+              <View style={s.controls}>
+                <Button title="Cancel" small secondary onPress={() => setConfirm(undefined)} />
+                <Button title="Confirm Sonos queue clear" small onPress={() => clearNative()} />
+              </View>
+            </>
+          ) : (
+            <View style={s.controls}>
+              <Button
+                title="Clear Sonos queue"
+                small
+                secondary
+                disabled={sending || !!retry || !!confirm || !!nativeRetry || nativeUnconfirmed}
+                onPress={() => setConfirm('native')}
+              />
+              {nativeRetry && (
+                <Button
+                  title="Retry same Sonos queue clear"
+                  small
+                  disabled={sending || !!retry || !!confirm}
+                  onPress={() => clearNative(nativeRetry)}
+                />
+              )}
+            </View>
+          )}
+          <View aria-live="polite" accessibilityLiveRegion="polite">
+            {!!nativeNotice && <Txt>{nativeNotice}</Txt>}
+          </View>
+        </View>
       )}
     </ScrollView>
   );
