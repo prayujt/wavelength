@@ -55,8 +55,9 @@ application, not the permissions of a compromised or reused HA token.
 availability. `PlayOnDevice` takes the track, device and a request ID. MCP exposes
 `list_playback_devices` and `play_on_device` when configured. An OAuth caller
 needs `wavelength:read`, and additionally `wavelength:write` and
-`wavelength:stream` to play. A new playback request refuses a grouped, busy or
-unsupported player. Retry uncertain responses with the **same** request ID:
+`wavelength:stream` to play. A single-room request refuses an already grouped,
+busy or unsupported player; see below for synchronized targets. Retry uncertain
+responses with the **same** request ID:
 Wavelength deduplicates within a running process for one hour (and while the
 request is active). There is no automatic resend after an HA transport error.
 
@@ -80,7 +81,7 @@ automatic resumption is attempted after a restart.
 ## Speaker queues
 
 The speaker queue is independent of both the app's local queue and Sonos's own queue.
-It is scoped to the authenticated listener and selected device. Use `GetDeviceQueue`
+It is scoped to the authenticated listener and selected room or room set. Use `GetDeviceQueue`
 (`get_device_queue` in MCP) for a snapshot, then `UpdateDeviceQueue` (MCP
 `update_device_queue`) with its `revision`, an explicit `device_id`, a new
 `request_id`, and an action. Copy the revision verbatim. On a conflict, reread
@@ -106,7 +107,7 @@ The action vocabulary also includes `pause`, `resume`, `skip`, `stop`, `seek`
 (with `position_ms`), and `set_repeat` (with `repeat_mode`). An adapter can
 reject unsupported controls. `stop` retains pending entries; `clear` applies
 to pending entries only. Avoid attempting transport commands if ownership is
-uncertain. When Home Assistant loses the source or a device becomes grouped,
+uncertain. When Home Assistant loses the source or the selected topology changes,
 Wavelength holds the queue instead of trying to take over. An unknown or held
 state is not permission to resend with a new request ID. Use finite copies unless
 an explicit ongoing repeat is wanted. `skip` consumes the current entry without
@@ -122,7 +123,10 @@ handoff needs a confirmed idle transition consistent with the end of the current
 stream; inconsistent or missing playback evidence holds the queue. For speakers
 that expose a start position and duration but do not update position continuously,
 a consistent idle transition can advance the queue without crediting estimated
-listening time. Each observed start gets a separate session for the queue owner.
+listening time. A stale Wavelength URL in a metadata-free Sonos idle state is
+accepted only near the expected end of a verified play; the idle source and
+topology must still match before sending the next item. An active different
+source never qualifies. Each observed start gets a separate session for the queue owner.
 
 ## Rooms and synchronized playback
 
