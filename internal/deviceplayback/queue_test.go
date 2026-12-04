@@ -27,6 +27,7 @@ type queuePlayer struct {
 	stateErr            error
 	duration            float64 // fixture override in seconds
 	stopContentID       string
+	pauseOnStop         bool
 }
 
 func queueIdle() observation {
@@ -66,8 +67,13 @@ func (p *queuePlayer) control(_ context.Context, _, action string, positionMS in
 		pos := float64(positionMS) / 1000
 		p.current.Position, p.current.PositionAt = &pos, time.Now()
 	case "skip", "stop":
-		p.current = queueIdle()
-		p.current.ContentID = p.stopContentID
+		if p.pauseOnStop {
+			zero := 0.
+			p.current.State, p.current.Position, p.current.PositionAt = "paused", &zero, time.Now()
+		} else {
+			p.current = queueIdle()
+			p.current.ContentID = p.stopContentID
+		}
 	}
 	return nil
 }

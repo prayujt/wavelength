@@ -1,6 +1,7 @@
 package deviceplayback
 
 import (
+	"context"
 	"encoding/base64"
 	"net/url"
 	"regexp"
@@ -10,12 +11,48 @@ import (
 // The observed end source is ephemeral. If it changes after the end observation,
 // even to another Wavelength grant, do not start the next item.
 type handoffSource struct {
-	contentID          string
-	recheck, staleIdle bool
+	contentID                       string
+	recheck, staleIdle, pausedReset bool
 }
 
 func (source handoffSource) allows(o observation) bool {
+	if source.pausedReset {
+		return o.ContentID == source.contentID && o.pausedAtStart()
+	}
 	return idleForPlay(o) && o.ContentID == source.contentID && (!source.staleIdle || o.idleWithoutMedia())
+}
+
+func (o observation) pausedAtStart() bool {
+	return o.State == "paused" && o.Position != nil && *o.Position == 0
+}
+
+type playbackOwner interface {
+	OwnsPlayback(ctx context.Context, streamURL, owner, trackID string) bool
+}
+
+// A Sonos stop can leave a paused transport at offset zero. Recover a
+// previously unconfirmed command only on an explicit skip of this user's
+// current item and only while its independently verified grant still matches.
+func (s *Service) recoverPausedSkip(ctx context.Context, d *queueDevice, owner string, q QueueSnapshot) (playbackRoute, handoffSource, error) {
+	checker, ok := s.links.(playbackOwner)
+	if !ok || q.State != "unknown" || q.StatusReason != "control_unconfirmed" ||
+		q.CurrentItemID == "" || len(q.Items) == 0 || q.Items[0].ID != q.CurrentItemID {
+		return playbackRoute{}, handoffSource{}, ErrBusy
+	}
+	route := playbackRoute{coordinator: d.entity}
+	if len(d.members) > 0 {
+		first, err := s.provider.state(ctx, d.members[0])
+		if err != nil || len(first.GroupMembers) == 0 || !exactGroup(d.members, first.GroupMembers[0], first.GroupMembers) {
+			return playbackRoute{}, handoffSource{}, ErrBusy
+		}
+		route.coordinator = first.GroupMembers[0]
+	}
+	observed, err := s.observeRoute(ctx, d.target, route)
+	_, canonical := canonicalPlaybackURL(observed.ContentID)
+	if err != nil || !canonical || !observed.pausedAtStart() || !checker.OwnsPlayback(ctx, observed.ContentID, owner, q.Items[0].TrackID) {
+		return playbackRoute{}, handoffSource{}, ErrBusy
+	}
+	return route, handoffSource{contentID: observed.ContentID, recheck: true, pausedReset: true}, playSupport(observed)
 }
 
 func (o observation) idleWithoutMedia() bool {
