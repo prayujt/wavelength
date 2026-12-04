@@ -2,6 +2,7 @@ package deviceplayback
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -126,6 +127,74 @@ func TestQueueStartDoesNotAdoptUnverifiedPlayback(t *testing.T) {
 				time.Sleep(time.Minute)
 				synctest.Wait()
 				check()
+			})
+		})
+	}
+}
+
+func TestQueueRetryWaitsForSonosToReplaceThePausedStream(t *testing.T) {
+	for _, tc := range []struct {
+		name, state, reason string
+		observation         func(string) observation
+	}{
+		{"new grant starts", "playing", "", func(url string) observation {
+			return observation{State: "playing", ContentID: url, Features: queueFeatures}
+		}},
+		{"different grant takes over", "held", "source_changed", func(string) observation {
+			return observation{State: "playing", ContentID: fixtureGrantURL(2), Features: queueFeatures}
+		}},
+		{"old grant stays paused", "unknown", "start_unconfirmed", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p := &deferredQueuePlayer{}
+				s, h := setupQueue(t, new(state.Memory), p)
+				s.confirmInterval = 500 * time.Millisecond
+				oldURL := fixtureGrantURL(1)
+				s.links = &recoverableQueueLinks{stream: oldURL}
+				const owner = "oidc:a"
+				q := change(t, s, owner, "0", "missed-item", copies("append", "first-replacement", 1))
+				q = change(t, s, owner, q.Revision, "retry-item", copies("append", "next", 1))
+				q.State, q.StatusReason, q.CurrentItemID = "held", "source_changed", q.Items[0].ID
+				if err := s.saveQueue(t.Context(), owner, q.Revision, &q, queueMutation{}); err != nil {
+					t.Fatal(err)
+				}
+				zero := 0.
+				paused := observation{State: "paused", ContentID: fixtureGrantURL(2), Position: &zero, Features: queueFeatures}
+				p.set(paused)
+				attempt := QueueCommand{Action: "skip"}
+				if _, err := s.UpdateQueue(t.Context(), owner, "bed", q.Revision, "foreign-skip", attempt); !errors.Is(err, ErrBusy) {
+					t.Fatalf("foreign paused source: %v", err)
+				}
+				paused.ContentID = oldURL
+				p.set(paused)
+				change(t, s, owner, q.Revision, "owned-skip", attempt)
+				time.Sleep(2 * time.Second)
+				synctest.Wait()
+				before := snapshot(t, s, owner)
+				urls := p.playURLs()
+				if before.State != "starting" || before.CurrentItemID != q.Items[1].ID || len(h.started) != 0 || len(urls) != 1 {
+					t.Fatalf("retry should await the new stream: %+v", before)
+				}
+				if tc.observation != nil {
+					p.set(tc.observation(urls[0]))
+					time.Sleep(s.confirmInterval)
+				} else {
+					time.Sleep(s.queueStartTimeout)
+				}
+				synctest.Wait()
+				got := snapshot(t, s, owner)
+				if got.State != tc.state || got.StatusReason != tc.reason || got.CurrentItemID != q.Items[1].ID || len(p.playURLs()) != 1 {
+					t.Fatalf("unexpected retry result: %+v", got)
+				}
+				if tc.state == "playing" {
+					if event := pull(t, h.started); event != "oidc:a:next:direct" {
+						t.Fatal(event)
+					}
+				}
+				if len(h.started) != 0 {
+					t.Fatal("unexpected playback history")
+				}
 			})
 		})
 	}

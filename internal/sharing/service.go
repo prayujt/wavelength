@@ -194,6 +194,7 @@ func (s *Service) AuthorizePlayback(ctx context.Context, token string) (string, 
 
 // OwnsPlayback verifies a live, direct grant observed on a speaker without
 // exposing its token or treating an anonymous share as an owned stream.
+// An empty trackID checks ownership regardless of the grant's track.
 func (s *Service) OwnsPlayback(ctx context.Context, streamURL, owner, trackID string) bool {
 	path, ok := strings.CutPrefix(streamURL, s.baseURL+"/play/")
 	if !ok {
@@ -205,7 +206,7 @@ func (s *Service) OwnsPlayback(ctx context.Context, streamURL, owner, trackID st
 	}
 	grant, err := s.resolve(ctx, token, Playback)
 	return err == nil && grant.ParentID == "" && grant.Owner == owner &&
-		len(grant.TrackIDs) == 1 && grant.TrackIDs[0] == trackID
+		len(grant.TrackIDs) == 1 && (trackID == "" || grant.TrackIDs[0] == trackID)
 }
 
 func (s *Service) List(ctx context.Context, owner, kind string, limit, offset int) ([]Grant, error) {

@@ -45,7 +45,7 @@ type recoverableQueueLinks struct {
 }
 
 func (l *recoverableQueueLinks) OwnsPlayback(_ context.Context, stream, owner, track string) bool {
-	return stream == l.stream && owner == "oidc:a" && track == "old"
+	return stream == l.stream && owner == "oidc:a" && (track == "" || track == "old")
 }
 
 func TestExplicitSkipRecoversOnlyAnOwnedDetachedPausedStream(t *testing.T) {
