@@ -2122,7 +2122,7 @@ test('feed mode clears old queue on selection, reseeds suggestions and attribute
   ).toHaveAttribute('aria-pressed', 'false');
 });
 
-test('plays a library track on a speaker only after destination confirmation', async ({
+test('hands off local library playback once the selected speaker starts', async ({
   page,
 }) => {
   await signedIn(page, true);
@@ -2131,6 +2131,10 @@ test('plays a library track on a speaker only after destination confirmation', a
     (route) => route.fulfill({ status: 501, json: { code: 'unimplemented' } }),
   );
   const played: unknown[] = [];
+  let confirmSpeaker!: () => void;
+  const speakerStarted = new Promise<void>((resolve) => {
+    confirmSpeaker = resolve;
+  });
   await page.route(
     '**/wavelength.v1.DevicePlaybackService/ListPlaybackDevices',
     (route) =>
@@ -2155,8 +2159,9 @@ test('plays a library track on a speaker only after destination confirmation', a
   );
   await page.route(
     '**/wavelength.v1.DevicePlaybackService/PlayOnDevice',
-    (route) => {
+    async (route) => {
       played.push(route.request().postDataJSON());
+      await speakerStarted;
       return route.fulfill({
         json: { status: 'playing', sessionId: 'verified-session' },
       });
@@ -2164,6 +2169,12 @@ test('plays a library track on a speaker only after destination confirmation', a
   );
   await page.goto('/');
   const row = page.locator(`[data-track-id="${track.id}"]`);
+  const audio = page.locator('audio');
+  await audio.evaluate((element: HTMLAudioElement) => (element.loop = true));
+  await row
+    .getByRole('button', { name: 'Play First Light', exact: true })
+    .click();
+  await expect(audio).toHaveJSProperty('paused', false);
   await row
     .getByRole('button', { name: 'More options for First Light' })
     .click();
@@ -2180,7 +2191,11 @@ test('plays a library track on a speaker only after destination confirmation', a
   await dialog
     .getByRole('button', { name: 'Play on speaker', exact: true })
     .click();
+  await expect(dialog.getByRole('button', { name: 'Sending…' })).toBeDisabled();
+  await expect(audio).toHaveJSProperty('paused', false);
+  confirmSpeaker();
   await expect(dialog.getByText('Playing on Desk.')).toBeVisible();
+  await expect(audio).toHaveJSProperty('paused', true);
   expect(played).toEqual([
     { trackId: track.id, deviceId: 'desk', requestId: expect.any(String) },
   ]);

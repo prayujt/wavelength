@@ -9,6 +9,7 @@ import {
   type PlaybackDestination,
 } from '../core/playback-destination';
 import type { SpeakerIntent } from '../core/speaker-queue';
+import { usePlayer } from '../lib/player';
 import { useAPI } from '../lib/session';
 import { color } from '../lib/theme';
 import { SpeakerQueue } from './speaker-queue';
@@ -42,6 +43,7 @@ export function SpeakerPicker({
   onDone: () => void;
 }) {
   const api = useAPI();
+  const { pauseForSpeaker } = usePlayer();
   const [catalog, setCatalog] = useState<PlaybackCatalog>();
   const [selection, setSelection] = useState<Selection>();
   const [confirmed, setConfirmed] = useState<PlaybackDestination>();
@@ -109,8 +111,9 @@ export function SpeakerPicker({
       request.current ||= Crypto.randomUUID();
       const response = await api.devicePlayback.playOnDevice(
         { trackId: intent.trackId, ...selected.address, requestId: request.current },
-        { timeoutMs: 30000 },
+        { timeoutMs: 70000 },
       );
+      if (response.status === 'playing') pauseForSpeaker();
       setOutcome(
         response.status === 'playing'
           ? `Playing on ${selected.name}.`
@@ -165,7 +168,6 @@ export function SpeakerPicker({
       <Txt accessibilityRole="header" size={20} weight="display">
         {(legacy ? legacyTitles : roomTitles)[intent.action]}
       </Txt>
-      <Txt muted>Your device’s playback and queue won’t change.</Txt>
       {catalog?.mode === 'rooms' && hasDestinations && !outcome && (
         <Txt muted size={13}>
           Choose one room or select multiple rooms in the same location to play in sync.

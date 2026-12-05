@@ -127,6 +127,7 @@ export class PlayerState {
   private deletedIDs = new Set<string>();
   private generation = 0;
   private navigation = 0;
+  private autoplayPending = false;
   private waitingForFeed = 0;
   private pendingPosition = 0;
   private recorded = false;
@@ -223,6 +224,7 @@ export class PlayerState {
     this.length = this.track.durationSeconds;
     this.recorded = false;
     this.loading = true;
+    this.autoplayPending = autoplay;
     this.error = '';
     try {
       const info = await api.library.getPlaybackInfo({ id: this.track.id });
@@ -230,13 +232,30 @@ export class PlayerState {
       this.audio.src = info.httpPath;
       this.audio.load();
       this.save();
-      if (autoplay) await this.audio.play();
+      if (this.autoplayPending) await this.audio.play();
       this.feed.schedule();
     } catch (error) {
-      if (generation === this.generation) this.error = errorMessage(error);
+      const interrupted =
+        !this.autoplayPending &&
+        error instanceof DOMException &&
+        error.name === 'AbortError';
+      if (generation === this.generation && !interrupted)
+        this.error = errorMessage(error);
     } finally {
       if (generation === this.generation) this.loading = false;
     }
+  }
+
+  pauseForSpeaker() {
+    ++this.navigation;
+    this.autoplayPending = false;
+    if (this.startingFeed) {
+      this.feedStartToken = undefined;
+      this.startingFeedRequest = undefined;
+      this.startingFeed = false;
+      this.feed.cancel();
+    }
+    this.audio?.pause();
   }
 
   async toggle() {

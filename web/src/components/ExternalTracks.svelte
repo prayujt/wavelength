@@ -94,6 +94,7 @@
             /><span>Download</span>{/if}</button
         >{/if}
       <TrackMenu
+        {player}
         id={basket.localID(track)}
         title={track.title}
         downloadOptions={() => {
