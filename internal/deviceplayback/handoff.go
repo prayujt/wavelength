@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // The observed end source is ephemeral. If it changes after the end observation,
@@ -14,11 +15,13 @@ import (
 type handoffSource struct {
 	contentID                       string
 	recheck, staleIdle, pausedReset bool
+	endedAt                         time.Time // nonzero only for an observed natural paused reset
 }
 
 func (source handoffSource) allows(o observation) bool {
 	if source.pausedReset {
-		return o.ContentID == source.contentID && o.pausedAtStart()
+		return o.ContentID == source.contentID && o.pausedAtStart() &&
+			(source.endedAt.IsZero() || o.StateSince.Equal(source.endedAt))
 	}
 	return idleForPlay(o) && o.ContentID == source.contentID && (!source.staleIdle || o.idleWithoutMedia())
 }
@@ -80,6 +83,8 @@ func ownsSkippedPlayback(ctx context.Context, checker playbackSourceChecker, str
 }
 
 func (source handoffSource) replacedByOtherPlayback(o observation, grant string) bool {
+	// A real resume or a new pause epoch on the old stream is not the
+	// unchanged previous stop. Only that stop may linger during startup.
 	return (o.State == "playing" || o.State == "paused") && o.ContentID != "" &&
 		!o.hasContent(grant) && !(source.pausedReset && source.allows(o))
 }
