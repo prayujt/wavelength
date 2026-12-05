@@ -6,15 +6,22 @@
     PlaybackLocation,
   } from '../gen/wavelength/v1/deviceplayback_pb';
   import { api } from '../lib/session.svelte';
+  import type { PlayerState } from '../lib/player.svelte';
   import Modal from './Modal.svelte';
   import Notice from './Notice.svelte';
   import SpeakerQueue from './SpeakerQueue.svelte';
 
   let {
+    player,
     trackId,
     title,
     close,
-  }: { trackId?: string; title?: string; close: () => void } = $props();
+  }: {
+    player: PlayerState;
+    trackId?: string;
+    title?: string;
+    close: () => void;
+  } = $props();
   let devices = $state<PlaybackDevice[]>([]);
   let locations = $state<PlaybackLocation[]>();
   let loading = $state(true);
@@ -148,6 +155,7 @@
         ...selector,
         requestId,
       });
+      if (response.status === 'playing') player.pauseForSpeaker();
       outcome =
         response.status === 'playing'
           ? `Playing on ${name}.`
@@ -175,10 +183,7 @@
   }}
 >
   <h2>{label}</h2>
-  <p class="muted">
-    {#if title}{title} ·
-    {/if}Browser playback and queue won’t change.
-  </p>
+  {#if title}<p class="muted">{title}</p>{/if}
   <div class="speaker-status" role="status">
     {#if loading}Loading speakers…
     {:else if outcome}{outcome}

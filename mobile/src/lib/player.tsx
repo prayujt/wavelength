@@ -74,6 +74,7 @@ type PlayerState = PlaybackSnapshot &
     | 'togglePlayFeed'
     | 'refreshRecommendations'
     | 'toggle'
+    | 'pauseForSpeaker'
     | 'next'
     | 'previous'
     | 'seek'
@@ -261,6 +262,7 @@ export function PlayerProvider({ children }: { children: React.ReactNode }) {
       togglePlayFeed: controller.togglePlayFeed,
       refreshRecommendations: controller.refreshRecommendations,
       toggle: controller.toggle,
+      pauseForSpeaker: controller.pauseForSpeaker,
       next: controller.next,
       previous: controller.previous,
       seek: controller.seek,

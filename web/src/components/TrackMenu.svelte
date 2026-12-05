@@ -17,6 +17,7 @@
   import { api } from '../lib/session.svelte';
   import { go } from '../lib/navigation';
   import { errorMessage } from '../lib/api';
+  import type { PlayerState } from '../lib/player.svelte';
   import Modal from './Modal.svelte';
   import AccessLinkDialog from './AccessLinkDialog.svelte';
   let sharing = $state(false);
@@ -25,10 +26,16 @@
   import SpeakerPicker from './SpeakerPicker.svelte';
   import Notice from './Notice.svelte';
   let {
+    player,
     id = '',
     title,
     downloadOptions,
-  }: { id?: string; title: string; downloadOptions?: () => void } = $props();
+  }: {
+    player: PlayerState;
+    id?: string;
+    title: string;
+    downloadOptions?: () => void;
+  } = $props();
   let menu: HTMLDivElement;
   let menuButton: HTMLButtonElement;
   let open = $state(false);
@@ -154,6 +161,7 @@
     />{/if}
 </div>
 {#if showSpeakers}<SpeakerPicker
+    {player}
     trackId={id}
     {title}
     close={() => (showSpeakers = false)}

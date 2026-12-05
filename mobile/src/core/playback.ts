@@ -569,6 +569,28 @@ export class PlaybackController {
     if (recommendation) this.feed.restore([{ index: 0, playFeedItemId: recommendation }], true);
     await this.load(manual[at], position);
   };
+  private pausePlayback() {
+    const position = this.audio.position();
+    if (this.snapshot.playing) this.reporter?.sample(position, true);
+    this.audio.pause();
+    this.patch({ playing: false, audioActive: false });
+    void this.reporter?.report(position, false);
+    void this.save();
+  }
+  pauseForSpeaker = () => {
+    ++this.navigation;
+    if (this.snapshot.startingFeed) {
+      this.feedStartToken = undefined;
+      this.startingFeedRequest = undefined;
+      this.patch({ startingFeed: false });
+      this.feed.cancel();
+    }
+    if (this.snapshot.loading) {
+      ++this.serial;
+      this.patch({ loading: false });
+    }
+    if (this.loaded) this.pausePlayback();
+  };
   toggle = async () => {
     ++this.navigation;
     const { track, playing } = this.snapshot;
@@ -578,11 +600,7 @@ export class PlaybackController {
       return;
     }
     if (playing) {
-      this.reporter?.sample(this.audio.position(), true);
-      this.audio.pause();
-      this.patch({ playing: false, audioActive: false });
-      void this.reporter?.report(this.audio.position(), false);
-      void this.save();
+      this.pausePlayback();
     } else {
       this.reporter?.seek(this.audio.position());
       this.audio.play();

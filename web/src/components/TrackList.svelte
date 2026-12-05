@@ -74,7 +74,7 @@
       <span class="track-duration muted">{duration(track.durationSeconds)}</span
       >
       <div class="row-actions">
-        <TrackMenu id={track.id} title={track.title} />
+        <TrackMenu {player} id={track.id} title={track.title} />
         <button
           class="icon-button"
           aria-label={`Queue ${track.title}`}

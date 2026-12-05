@@ -116,6 +116,7 @@
 {/if}
 {#if showLyrics}<Lyrics {player} close={() => (showLyrics = false)} />{/if}
 {#if showSpeakers}<SpeakerPicker
+    {player}
     trackId={speakerTrack?.id}
     title={speakerTrack?.title}
     close={() => (showSpeakers = false)}

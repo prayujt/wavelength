@@ -85,6 +85,23 @@ afterEach(() => {
   for (const c of controllers.splice(0)) c.disconnect();
 });
 describe('native playback orchestration', () => {
+  it('keeps the queue and prevents a pending local load from starting after a speaker handoff', async () => {
+    const f = connected();
+    let finishLoad!: (recording: Awaited<ReturnType<PlaybackPort['source']>>) => void;
+    f.port.source = () =>
+      new Promise((resolve) => {
+        finishLoad = resolve;
+      });
+    const loading = f.controller.play([song('a')], 0, 32);
+    expect(f.controller.getSnapshot().loading).toBe(true);
+    f.controller.pauseForSpeaker();
+    const release = vi.fn(async () => {});
+    finishLoad({ source: 'pending-song', release });
+    await loading;
+    expect(f.audio.play).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledOnce();
+    expect(f.controller.getSnapshot()).toMatchObject({ track: song('a'), loading: false });
+  });
   it('starts a large playlist before remaining metadata loads without losing order or duplicates', async () => {
     const f = connected();
     await f.controller.play([

@@ -345,35 +345,48 @@ test('installed app explicitly plays a single room or a same-location set', asyn
   expect(await localQueue(page)).toEqual(before);
 });
 
-test('installed app plays on an explicitly selected speaker', async ({ page, context }) => {
-  await standalone(context);
-  await service(context);
-  await legacySpeakerDirectory(context);
-  const plays: { trackId: string; deviceId: string; requestId: string }[] = [];
-  await context.route('**/wavelength.v1.DevicePlaybackService/ListPlaybackDevices', (route) =>
-    route.fulfill({
-      json: { devices: [{ id: 'bed', name: 'Bedroom', locationId: 'home', locationName: 'Home' }] },
-    }),
-  );
-  await context.route('**/wavelength.v1.DevicePlaybackService/PlayOnDevice', (route) => {
-    plays.push(route.request().postDataJSON());
-    return route.fulfill({ json: { status: 'unconfirmed' } });
+for (const status of ['playing', 'unconfirmed']) {
+  test(`installed app handles a ${status} speaker handoff`, async ({ page, context }) => {
+    await standalone(context);
+    await service(context);
+    await legacySpeakerDirectory(context);
+    const plays: { trackId: string; deviceId: string; requestId: string }[] = [];
+    await context.route('**/wavelength.v1.DevicePlaybackService/ListPlaybackDevices', (route) =>
+      route.fulfill({
+        json: {
+          devices: [{ id: 'bed', name: 'Bedroom', locationId: 'home', locationName: 'Home' }],
+        },
+      }),
+    );
+    await context.route('**/wavelength.v1.DevicePlaybackService/PlayOnDevice', (route) => {
+      plays.push(route.request().postDataJSON());
+      return route.fulfill({ json: { status } });
+    });
+    await connect(page);
+    await page.getByRole('tab', { name: 'Library', exact: true }).click();
+    await page.getByRole('button', { name: 'Play Weightless', exact: true }).click();
+    const paused = () =>
+      page.evaluate(() => (window as Window & { pwaAudio?: HTMLAudioElement }).pwaAudio?.paused);
+    await expect.poll(paused).toBe(false);
+    await page.getByRole('button', { name: 'More options for Weightless', exact: true }).click();
+    await page.getByRole('button', { name: 'Play on speaker', exact: true }).click();
+    await expect(page.getByText('Home', { exact: true }).last()).toBeVisible();
+    await page.getByRole('radio', { name: 'Bedroom', exact: true }).click();
+    expect(plays).toHaveLength(0);
+    await page.getByRole('button', { name: 'Play on selected speaker', exact: true }).click();
+    await expect(
+      page.getByText(
+        status === 'playing'
+          ? 'Playing on Bedroom.'
+          : 'Playback on Bedroom could not be confirmed. Check the speaker.',
+      ),
+    ).toBeVisible();
+    await expect.poll(paused).toBe(status === 'playing');
+    expect(plays).toEqual([
+      { trackId: expect.any(String), deviceId: 'bed', requestId: expect.any(String) },
+    ]);
   });
-  await connect(page);
-  await page.getByRole('tab', { name: 'Library', exact: true }).click();
-  await page.getByRole('button', { name: 'More options for Weightless', exact: true }).click();
-  await page.getByRole('button', { name: 'Play on speaker', exact: true }).click();
-  await expect(page.getByText('Home', { exact: true }).last()).toBeVisible();
-  await page.getByRole('radio', { name: 'Bedroom', exact: true }).click();
-  expect(plays).toHaveLength(0);
-  await page.getByRole('button', { name: 'Play on selected speaker', exact: true }).click();
-  await expect(
-    page.getByText('Playback on Bedroom could not be confirmed. Check the speaker.'),
-  ).toBeVisible();
-  expect(plays).toEqual([
-    { trackId: expect.any(String), deviceId: 'bed', requestId: expect.any(String) },
-  ]);
-});
+}
 
 const speaker = { id: 'bed', name: 'Bedroom', locationId: 'home', locationName: 'Home' };
 
