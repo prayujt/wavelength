@@ -43,6 +43,11 @@ func (p *playbackProgress) sample(next observation, now time.Time, cadence time.
 	if next.State != "playing" || p.last.State != "playing" || elapsed > maxSampleGap(cadence) {
 		p.interrupt()
 	}
+	// HA can expose a new playing epoch even if a pause/resume happened
+	// entirely between polls. Don't bridge it with wall-clock evidence.
+	if !p.last.StateSince.IsZero() && !next.StateSince.IsZero() && !next.StateSince.Equal(p.last.StateSince) {
+		p.interrupt()
+	}
 	if duration, ok := millis(next.Duration); ok && duration > 0 && duration != p.duration {
 		if p.duration > 0 {
 			p.interrupt()
@@ -73,11 +78,30 @@ func (p *playbackProgress) sample(next observation, now time.Time, cadence time.
 
 func maxSampleGap(cadence time.Duration) time.Duration { return 2*cadence + time.Second }
 
-func (p *playbackProgress) naturalEnd(idle observation, matching bool, now time.Time, cadence time.Duration) bool {
+// pausedNaturalEnd recognizes the Sonos stop-at-zero transition, not a
+// paused snapshot in isolation. HA maps both STOPPED and PAUSED_PLAYBACK
+// with a loaded title to paused, so require a fresh reset of the owned
+// stream near its independently estimated or measured end.
+func (p *playbackProgress) pausedNaturalEnd(next observation, now time.Time, cadence time.Duration) bool {
+	end := next.StateSince
+	duration, known := millis(next.Duration)
+	if !next.pausedAtStart() || !known || duration != p.duration || p.last.StateSince.IsZero() ||
+		end.IsZero() || !end.After(p.last.StateSince) || end.Before(p.lastAt.Add(-time.Second)) || end.After(now) ||
+		now.Sub(p.lastAt) > maxSampleGap(cadence) ||
+		next.PositionAt.IsZero() || next.PositionAt.After(now) ||
+		next.PositionAt.Sub(end).Abs() > time.Second || !next.PositionAt.After(p.last.PositionAt) {
+		return false
+	}
+	// Evaluate the end at the transition itself, not the polling time: a
+	// pause just before the end must not become eligible by sitting paused.
+	return p.naturalEnd(next, true, end, cadence)
+}
+
+func (p *playbackProgress) naturalEnd(end observation, matching bool, now time.Time, cadence time.Duration) bool {
 	if p.missed != 0 || p.discontinuous || p.last.State != "playing" || p.duration <= 0 || now.Sub(p.lastAt) > maxSampleGap(cadence) {
 		return false
 	}
-	if d, ok := millis(idle.Duration); matching && ok && d != p.duration {
+	if d, ok := millis(end.Duration); matching && ok && d != p.duration {
 		return false
 	}
 	tolerance := max(int64(1), min(1000, p.duration/10))
@@ -87,7 +111,7 @@ func (p *playbackProgress) naturalEnd(idle observation, matching bool, now time.
 	candidate := p.baseline + now.Sub(p.began).Milliseconds()
 	clocked := p.wallClock && candidate >= p.duration-tolerance && candidate <= p.duration+maxSampleGap(cadence).Milliseconds()
 	if measured || clocked {
-		if pos, ok := millis(idle.Position); matching && ok && within(pos, p.duration, tolerance) {
+		if pos, ok := millis(end.Position); matching && ok && within(pos, p.duration, tolerance) {
 			p.pos = pos
 		}
 		return true

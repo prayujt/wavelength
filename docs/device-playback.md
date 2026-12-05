@@ -124,15 +124,20 @@ source or changed grouping holds the queue immediately; if no start is verified
 in time, the queue becomes `unknown` (`start_unconfirmed`) and retains its
 items without creating a listening session. A restart keeps the entries but
 does not reclaim the speaker or resume the queue automatically. A natural
-handoff needs a confirmed idle transition consistent with the end of the current
-stream; inconsistent or missing playback evidence holds the queue. For speakers
-that expose a start position and duration but do not update position continuously,
-a consistent idle transition can advance the queue without crediting estimated
-listening time. A stale Wavelength URL in a metadata-free Sonos idle state is
-accepted for a handoff only near the expected end of a verified play; the idle
-source and topology must still match before sending the next item. A different
-active source never qualifies. Each observed start gets a separate session for
-the queue owner.
+handoff needs a confirmed end of the current stream. Home Assistant can report
+a stopped Sonos track as paused at zero when it still has a title. Wavelength
+accepts that only for the exact stream it sent, with a fresh, timestamped reset
+at the expected end of uninterrupted playback or with recent measured near-end
+progress. An ordinary pause, ambiguous reset, or change of source does not
+advance the queue. Before playing the next entry, Wavelength rechecks the
+source, the paused transition if applicable, and the speaker topology.
+
+For speakers that expose a start position and duration but don't update
+position continuously, a corroborated end can advance the queue without
+crediting estimated listening time. A stale Wavelength URL in a metadata-free
+Sonos idle state is accepted only near the expected end of a verified play;
+the idle source and topology must still match. Each observed start gets a
+separate session for the queue owner.
 
 ## Rooms and synchronized playback
 

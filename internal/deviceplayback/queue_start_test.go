@@ -22,6 +22,11 @@ func (p *deferredQueuePlayer) play(_ context.Context, _, url string) error {
 }
 
 func TestQueueLateStartPlaysThreeCopiesExactlyOnce(t *testing.T) {
+	t.Run("idle with stale URI", func(t *testing.T) { testQueueLateStartPlaysThreeCopies(t, false) })
+	t.Run("Sonos paused reset", func(t *testing.T) { testQueueLateStartPlaysThreeCopies(t, true) })
+}
+
+func testQueueLateStartPlaysThreeCopies(t *testing.T, pausedReset bool) {
 	synctest.Test(t, func(t *testing.T) {
 		p := &deferredQueuePlayer{queuePlayer{current: queueIdle()}}
 		s, h := setupQueue(t, new(state.Memory), p)
@@ -46,6 +51,9 @@ func TestQueueLateStartPlaysThreeCopiesExactlyOnce(t *testing.T) {
 				t.Fatalf("expected one dispatch and a distinct grant per occurrence, got %d dispatches", len(urls))
 			}
 			zero, duration := 0., 99.857
+			if pausedReset {
+				duration = 100 // Home Assistant reports whole seconds for Sonos.
+			}
 			started := time.Now()
 			p.set(observation{State: "playing", ContentID: urls[i], Position: &zero, Duration: &duration,
 				StateSince: started, PositionAt: started, PlaySupported: true, Features: queueFeatures})
@@ -57,9 +65,15 @@ func TestQueueLateStartPlaysThreeCopiesExactlyOnce(t *testing.T) {
 			if got := pull(t, h.started); got != "oidc:a:tone:direct" {
 				t.Fatal(got)
 			}
-			time.Sleep(99500 * time.Millisecond)
+			// Production trace: Sonos advertises 100 seconds and the pause
+			// transition lands at ~99.7 seconds, with a fresh position of zero.
+			time.Sleep(99200 * time.Millisecond)
 			end := queueIdle()
 			end.ContentID = fixtureGrantURL(99)
+			if pausedReset {
+				end.State, end.ContentID, end.Position, end.Duration = "paused", urls[i], &zero, &duration
+				end.StateSince, end.PositionAt = time.Now(), time.Now().Add(-time.Millisecond)
+			}
 			p.set(end)
 			time.Sleep(3 * time.Second)
 			synctest.Wait()

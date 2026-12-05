@@ -386,8 +386,10 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, startDeadline, expire
 	matching := next.hasContent(run.link.URL)
 	staleIdle := !matching && run.item != "" &&
 		next.idleWithoutMedia() && sameOriginPlaybackURL(next.ContentID, run.link.URL) && run.progress.last.hasContent(run.link.URL)
-	naturalEnd := next.State == "idle" && run.item != "" && run.control == "" && (matching || next.ContentID == "" || staleIdle) &&
-		run.progress.naturalEnd(next, matching, now, s.observeInterval)
+	canFinish := run.item != "" && run.control == ""
+	pausedEnd := canFinish && matching && run.progress.pausedNaturalEnd(next, now, s.observeInterval)
+	naturalEnd := pausedEnd || (canFinish && next.State == "idle" && (matching || next.ContentID == "" || staleIdle) &&
+		run.progress.naturalEnd(next, matching, now, s.observeInterval))
 	// An acknowledged stop or skip can leave a stale URI on an idle speaker.
 	// A subsequent play still rechecks that the speaker has no active media.
 	stopped := (run.control == "stop" || run.control == "skip") && staleIdle
@@ -398,7 +400,7 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, startDeadline, expire
 	// Some Sonos transports acknowledge a stop but expose paused at zero.
 	// Only advance an explicit skip while the exact owned grant still matches.
 	pausedSkip := run.control == "skip" && matching && next.pausedAtStart() && len(q.Items) > 1
-	if idleForPlay(next) || pausedSkip {
+	if idleForPlay(next) || pausedSkip || pausedEnd {
 		if run.item == "" {
 			// Preserve the historical one-shot outcome without authorizing a
 			// subsequent command based on that less stringent heuristic.
@@ -425,7 +427,11 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, startDeadline, expire
 			s.advanceQueue(d, run, &q, run.control, handoffSource{recheck: true, contentID: next.ContentID, staleIdle: staleIdle, pausedReset: pausedSkip})
 		} else if naturalEnd {
 			s.finishRun(run, "completed")
-			s.advanceQueue(d, run, &q, "completed", handoffSource{recheck: true, contentID: next.ContentID, staleIdle: staleIdle})
+			source := handoffSource{recheck: true, contentID: next.ContentID, staleIdle: staleIdle, pausedReset: pausedEnd}
+			if pausedEnd {
+				source.endedAt = next.StateSince
+			}
+			s.advanceQueue(d, run, &q, "completed", source)
 		} else {
 			if run.progress.missed == 0 && run.control == "" {
 				s.finishRun(run, "stopped")
