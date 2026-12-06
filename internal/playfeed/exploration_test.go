@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"testing"
+	"time"
 
 	"github.com/prayujt/wavelength/internal/library"
 )
@@ -52,6 +53,7 @@ func TestSparseHistoryEscapesOverrankedSoundtrackAndFolkThemes(t *testing.T) {
 		{Track: library.Track{ID: "old-score", Artist: "Howard Shore", Genre: "Soundtrack"}, Completed: 2, ListenedMS: 360000},
 	}}
 	tracks := []library.Track{}
+	state.Seed = library.Track{ID: "old-folk", Artist: "Gregory Alan Isakov", Genre: "Folk"}
 	scores := map[string]float64{}
 	for i := 0; i < 90; i++ {
 		artist, genre := "Gregory Alan Isakov", "Folk"
@@ -71,7 +73,7 @@ func TestSparseHistoryEscapesOverrankedSoundtrackAndFolkThemes(t *testing.T) {
 	novel := 0
 	different := map[string]bool{}
 	for range 500 {
-		selected := exploratorySelection(state, tracks, scores, 3, "Gregory Alan Isakov", rng.Float64)
+		selected := exploratorySelection(state, tracks, scores, 3, nil, rng.Float64)
 		seen := map[string]bool{}
 		for _, track := range selected {
 			if seen[track.ID] {
@@ -88,7 +90,7 @@ func TestSparseHistoryEscapesOverrankedSoundtrackAndFolkThemes(t *testing.T) {
 		t.Fatalf("stuck in familiar themes despite broad alternatives: novel=%d/1500 distinct=%d", novel, len(different))
 	}
 	// Random selection cannot manufacture alternatives in a tiny catalog.
-	if got := exploratorySelection(state, tracks[:1], scores, 3, "", rng.Float64); len(got) != 1 {
+	if got := exploratorySelection(state, tracks[:1], scores, 3, nil, rng.Float64); len(got) != 1 {
 		t.Fatal(got)
 	}
 }
@@ -120,12 +122,12 @@ func TestCompilationAndPreviousAlbumReceiveRepeatPenalty(t *testing.T) {
 		{ID: "c", Artist: "Singer C", AlbumArtist: "Various Artists", Album: "Other"},
 	}
 	scores := map[string]float64{"a": 1, "b": 1, "c": .9}
-	got := exploratorySelection(state, tracks, scores, 2, "", func() float64 { return .99 })
+	got := exploratorySelection(state, tracks, scores, 2, nil, func() float64 { return .99 })
 	if got[0].ID != "a" || got[1].ID != "c" {
 		t.Fatal("compilation not penalized", got)
 	}
 	state.Seed = tracks[0]
-	got = exploratorySelection(state, tracks[1:], scores, 1, "Singer A", func() float64 { return .99 })
+	got = exploratorySelection(state, tracks[1:], scores, 1, nil, func() float64 { return .99 })
 	if got[0].ID != "c" {
 		t.Fatal("previous album ignored", got)
 	}
@@ -137,11 +139,43 @@ func TestExplorationRetainsBoundedRankingInfluence(t *testing.T) {
 	rng := rand.New(rand.NewPCG(100, 200))
 	wins := 0
 	for range 10000 {
-		if exploratorySelection(state, tracks, map[string]float64{"a": 1, "b": 0}, 1, "", rng.Float64)[0].ID == "a" {
+		if exploratorySelection(state, tracks, map[string]float64{"a": 1, "b": 0}, 1, nil, rng.Float64)[0].ID == "a" {
 			wins++
 		}
 	}
 	if wins < 5300 || wins > 5800 {
 		t.Fatalf("ranking should nudge, not dominate or disappear: %d", wins)
+	}
+}
+
+func TestRotationCarriesRelatedStylesAcrossRefills(t *testing.T) {
+	now := time.Now()
+	previous := library.Track{ID: "previous", Artist: "First", Genre: "Alternative"}
+	current := library.Track{ID: "current", Artist: "Second", Genre: "Rock"}
+	tracks := []library.Track{
+		{ID: "same-style", Artist: "Third", Genre: "Indie Rock"},
+		{ID: "new-style", Artist: "Fourth", Genre: "Jazz"},
+	}
+	state := Context{
+		AsOf: now, Seed: current, Upcoming: []library.Track{current},
+		Recent:      []RecentListen{{Track: previous, Outcome: "completed", EndedAt: now.Add(-time.Minute)}},
+		Preferences: []Preference{{Track: previous, ListenedMS: 30000}},
+	}
+	scores := map[string]float64{"same-style": 1, "new-style": .1}
+	for _, draw := range []float64{.01, .99} {
+		got := exploratorySelection(state, tracks, scores, 2, nil, func() float64 { return draw })
+		if len(got) != 2 || got[0].ID != "new-style" {
+			t.Fatalf("style streak from recent playback should break: %v", got)
+		}
+	}
+	state.Upcoming = []library.Track{current, {ID: "queued", Artist: "Fifth", Genre: "Alternative"}}
+	state.Recent = nil
+	got := exploratorySelection(state, tracks, scores, 1, nil, func() float64 { return .99 })
+	if got[0].ID != "new-style" {
+		t.Fatalf("upcoming context should break a rock streak: %v", got)
+	}
+	got = exploratorySelection(Context{}, tracks, scores, 1, []library.Track{current, previous}, func() float64 { return .99 })
+	if got[0].ID != "new-style" {
+		t.Fatalf("recent suggestions should vary unseeded refreshes: %v", got)
 	}
 }

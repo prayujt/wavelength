@@ -190,12 +190,26 @@ func exclusionSQL(ids []string) (string, []any) {
 	}
 	return " AND id NOT IN (" + strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",") + ")", args
 }
-func (s PlayFeedStore) Count(ctx context.Context, root string, excluded []string) (int, error) {
-	clause, args := exclusionSQL(excluded)
-	args = append([]any{root}, args...)
-	var n int
-	err := s.DB.QueryRowContext(ctx, "SELECT count(*) FROM tracks WHERE root_id=? AND content_type LIKE 'audio/%'"+clause, args...).Scan(&n)
-	return n, err
+func (s PlayFeedStore) RecentSuggestions(ctx context.Context, owner, root string, since time.Time, limit int) ([]library.Track, error) {
+	rows, err := s.DB.QueryContext(ctx, "SELECT "+trackColumns+` FROM tracks
+		JOIN (SELECT track_id, created_at AS issued_at, rowid AS issue_order
+			FROM play_feed_items WHERE owner=? AND root_id=? AND created_at>=?
+			ORDER BY issued_at DESC, issue_order DESC LIMIT ?) issued ON issued.track_id=tracks.id
+		WHERE root_id=? ORDER BY issued_at DESC, issue_order DESC`,
+		owner, root, since.Unix(), limit, root)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var tracks []library.Track
+	for rows.Next() {
+		track, err := readTrack(rows)
+		if err != nil {
+			return nil, err
+		}
+		tracks = append(tracks, track)
+	}
+	return tracks, rows.Err()
 }
 func (s PlayFeedStore) Candidates(ctx context.Context, root string, artists, excluded []string, limit int) ([]library.Track, error) {
 	if limit < 1 || limit > playfeed.MaxCandidates {
@@ -209,20 +223,17 @@ func (s PlayFeedStore) Candidates(ctx context.Context, root string, artists, exc
 		}
 		clause, args := exclusionSQL(exclude)
 		args = append([]any{root}, args...)
-		q := "SELECT " + trackColumns + " FROM tracks WHERE root_id=? AND content_type LIKE 'audio/%'" + clause
+		where := " WHERE root_id=? AND content_type LIKE 'audio/%'" + clause
 		if favorite {
-			q += " AND artist IN (" + strings.TrimSuffix(strings.Repeat("?,", len(artists)), ",") + ")"
+			where += " AND artist IN (" + strings.TrimSuffix(strings.Repeat("?,", len(artists)), ",") + ")"
 			for _, artist := range artists {
 				args = append(args, artist)
 			}
 		}
-		if favorite {
-			q += " ORDER BY random() LIMIT ?"
-		} else {
-			// Randomize artists before taking second/third recordings from any artist.
-			// This keeps broad sampling broad even when a few albums dominate track count.
-			q = "SELECT " + trackColumns + " FROM (SELECT " + trackColumns + ",row_number() OVER (PARTITION BY lower(trim(CASE WHEN trim(album_artist) != '' AND lower(trim(album_artist)) != 'various artists' THEN album_artist ELSE artist END)) ORDER BY random()) AS artist_sample_rank FROM tracks WHERE root_id=? AND content_type LIKE 'audio/%'" + clause + ") ORDER BY artist_sample_rank,random() LIMIT ?"
-		}
+		// Sample across artists in both pools before taking additional recordings.
+		q := "SELECT " + trackColumns + " FROM (SELECT " + trackColumns +
+			",row_number() OVER (PARTITION BY lower(trim(CASE WHEN trim(album_artist) != '' AND lower(trim(album_artist)) != 'various artists' THEN album_artist ELSE artist END)) ORDER BY random()) AS artist_sample_rank FROM tracks" +
+			where + ") ORDER BY artist_sample_rank,random() LIMIT ?"
 		args = append(args, n)
 		rows, err := s.DB.QueryContext(ctx, q, args...)
 		if err != nil {
@@ -238,8 +249,8 @@ func (s PlayFeedStore) Candidates(ctx context.Context, root string, artists, exc
 		}
 		return rows.Err()
 	}
-	if len(artists) > 0 {
-		if err := query(true, limit*2/3); err != nil {
+	if len(artists) > 0 && limit >= 4 {
+		if err := query(true, limit/4); err != nil {
 			return nil, err
 		}
 	}

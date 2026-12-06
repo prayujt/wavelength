@@ -3,7 +3,9 @@ package playfeed
 import (
 	"math"
 	"math/rand/v2"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/prayujt/wavelength/internal/library"
 )
@@ -57,20 +59,106 @@ func meaningful(p Preference) bool {
 	return p.ListenedMS >= 30000 && !(p.Sessions > 0 && p.EarlySkips == p.Sessions && p.Completed == 0)
 }
 func albumKey(t library.Track) string {
+	if strings.TrimSpace(t.Album) == "" {
+		return ""
+	}
 	identity := t.AlbumIdentity()
-	return strings.ToLower(strings.TrimSpace(identity.Artist)) + "\x00" + strings.ToLower(strings.TrimSpace(identity.Album))
+	return normalized(identity.Artist) + "\x00" + normalized(identity.Album)
 }
 func artistKey(t library.Track) string {
 	artist := t.AlbumArtist
 	if strings.TrimSpace(artist) == "" || strings.EqualFold(strings.TrimSpace(artist), "Various Artists") {
 		artist = t.Artist
 	}
-	return strings.ToLower(strings.TrimSpace(artist))
+	return normalized(artist)
 }
-func genreKey(t library.Track) string { return strings.ToLower(strings.TrimSpace(t.Genre)) }
 
-func exploratorySelection(state Context, tracks []library.Track, scores map[string]float64, n int, anchor string, draw func() float64) []library.Track {
-	remaining := append([]library.Track{}, tracks...)
+func normalized(value string) string {
+	return strings.ToLower(strings.Join(strings.Fields(value), " "))
+}
+
+func styleKey(t library.Track) string {
+	switch genre := normalized(t.Genre); genre {
+	case "alternative", "alternative rock", "indie rock", "rock", "classic rock", "hard rock", "punk rock":
+		return "rock"
+	case "dance", "electronic", "electronica", "edm", "house", "techno", "trance":
+		return "electronic"
+	case "soundtrack", "original score", "film score", "video game soundtrack", "score":
+		return "soundtrack"
+	case "folk", "indie folk", "singer/songwriter", "singer-songwriter":
+		return "folk"
+	case "pop", "indie pop", "french pop":
+		return "pop"
+	case "holiday", "christmas", "christmas: classic":
+		return "holiday"
+	case "hip-hop", "hip hop", "hip-hop/rap", "rap":
+		return "hip-hop"
+	default:
+		return genre
+	}
+}
+
+func matches(a, b string) bool { return a != "" && a == b }
+
+const (
+	rotationWindow = 90 * time.Minute
+	rotationTracks = 6
+)
+
+type trackGroup struct{ artist, album, style string }
+
+func groupTrack(t library.Track) trackGroup {
+	return trackGroup{artistKey(t), albumKey(t), styleKey(t)}
+}
+
+// Keep the end of the queued sequence closest to the next recommendation,
+// then fill in with actual listening. A track can appear in all three inputs.
+func rotationSequence(state Context) []trackGroup {
+	sequence := make([]trackGroup, 0, rotationTracks)
+	seen := map[string]bool{}
+	add := func(t library.Track) {
+		if t.ID != "" && !seen[t.ID] && len(sequence) < rotationTracks {
+			sequence = append(sequence, groupTrack(t))
+			seen[t.ID] = true
+		}
+	}
+	for i := len(state.Upcoming) - 1; i >= max(0, len(state.Upcoming)-3); i-- {
+		add(state.Upcoming[i])
+	}
+	add(state.Seed)
+	for _, event := range state.Recent {
+		if (event.ListenedMS >= 10000 || event.Outcome == "completed") &&
+			(state.AsOf.Sub(event.UpdatedAt) < rotationWindow || state.AsOf.Sub(event.StartedAt) < rotationWindow ||
+				state.AsOf.Sub(event.EndedAt) < rotationWindow) {
+			add(event.Track)
+		}
+	}
+	slices.Reverse(sequence)
+	return sequence
+}
+
+// Prefer a fresh recommendation, then a change of artist/album and a break
+// in a three-track style streak. These still allow refills in a tiny library.
+func rotationTier(group, last, previous trackGroup, alreadySuggested bool) int {
+	tier := 0
+	if matches(group.artist, last.artist) || matches(group.album, last.album) {
+		tier += 2
+	}
+	if matches(group.style, last.style) && matches(last.style, previous.style) {
+		tier++
+	}
+	if alreadySuggested {
+		tier += 4
+	}
+	return tier
+}
+
+func exploratorySelection(state Context, tracks []library.Track, scores map[string]float64, n int, issued []library.Track, draw func() float64) []library.Track {
+	type candidate struct {
+		track library.Track
+		group trackGroup
+	}
+	remaining := make([]candidate, 0, len(tracks))
 	out := []library.Track{}
 	policy := ExplorationFor(state)
 	heardArtists := map[string]bool{}
@@ -79,78 +167,107 @@ func exploratorySelection(state Context, tracks []library.Track, scores map[stri
 	for _, p := range state.Preferences {
 		if meaningful(p) {
 			heardArtists[artistKey(p.Track)] = true
-			if g := genreKey(p.Track); g != "" {
+			if g := styleKey(p.Track); g != "" {
 				heardGenres[g] = true
 			}
 		}
 		negative[p.Track.ID] += max(0, p.EarlySkips-p.Completed)
 	}
 	artistCounts := map[string]int{}
-	genreCounts := map[string]int{}
+	styleCounts := map[string]int{}
 	for _, t := range tracks {
-		artistCounts[artistKey(t)]++
-		genreCounts[genreKey(t)]++
+		group := groupTrack(t)
+		remaining = append(remaining, candidate{t, group})
+		artistCounts[group.artist]++
+		styleCounts[group.style]++
 	}
 	usedArtists := map[string]int{}
 	usedAlbums := map[string]int{}
-	usedGenres := map[string]int{}
-	if len(state.Upcoming) > 0 {
-		usedAlbums[albumKey(state.Upcoming[len(state.Upcoming)-1])]++
-	} else if state.Seed.ID != "" {
-		usedAlbums[albumKey(state.Seed)]++
+	usedStyles := map[string]int{}
+	var last, previous trackGroup
+	remember := func(group trackGroup) {
+		previous, last = last, group
+		if group.artist != "" {
+			usedArtists[group.artist]++
+		}
+		if group.album != "" {
+			usedAlbums[group.album]++
+		}
+		if group.style != "" {
+			usedStyles[group.style]++
+		}
 	}
-	anchor = strings.ToLower(strings.TrimSpace(anchor))
+	shown := map[string]bool{}
+	shownStyles := map[string]int{}
+	for _, t := range issued {
+		if !shown[t.ID] {
+			shown[t.ID] = true
+			if style := styleKey(t); style != "" {
+				shownStyles[style]++
+			}
+		}
+	}
+	sequence := rotationSequence(state)
+	if len(sequence) == 0 {
+		// An unseeded refresh can still use the previous suggestions as
+		// a handoff cue. They carry no weight in the listening profile.
+		for i := min(2, len(issued)) - 1; i >= 0; i-- {
+			sequence = append(sequence, groupTrack(issued[i]))
+		}
+	}
+	for _, group := range sequence {
+		remember(group)
+	}
 	for len(out) < n && len(remaining) > 0 {
 		explore := draw() < policy.Fraction
 		best := 0
+		bestTier := math.MaxInt
 		bestValue := math.Inf(-1)
-		// Weighting the artist rather than each recording prevents large discographies
-		// and soundtrack albums from buying most of the random exploration slots.
-		for i, t := range remaining {
-			artist := artistKey(t)
-			genre := genreKey(t)
-			album := albumKey(t)
-			value := scores[t.ID] - .3*float64(usedArtists[artist]) - .2*float64(usedAlbums[album])
-			if artist != "" && (artist == anchor || strings.EqualFold(t.Artist, anchor)) {
-				value -= .35
+		for i, c := range remaining {
+			artist, album, style := c.group.artist, c.group.album, c.group.style
+			tier := rotationTier(c.group, last, previous, shown[c.track.ID])
+			if tier > bestTier {
+				continue
 			}
+			// Overrepresented styles cool down across requests. A brief
+			// connection to the upcoming track can still make a good transition.
+			styleUse := float64(usedStyles[style]) + .25*float64(shownStyles[style])
+			bridge := len(out) == 0 && matches(last.style, style)
+			score := scores[c.track.ID]
+			skips := float64(negative[c.track.ID])
+			value := score - .22*float64(usedArtists[artist]) - .16*float64(usedAlbums[album]) - .10*styleUse - min(.3, .1*skips)
+			if bridge {
+				value += .06
+			}
+			// Weight artists and styles as well as recordings so a large
+			// discography cannot dominate the exploratory picks.
 			if explore {
-				// Keep Jev's opinion a bounded nudge even while exploring. A
-				// maximum score cannot overwhelm artist/genre diversity weights.
-				weight := (.9 + .2*scores[t.ID]) / float64(artistCounts[artist])
-				weight /= math.Sqrt(float64(genreCounts[genre]))
+				weight := (.9 + .2*score) / float64(artistCounts[artist])
+				weight /= math.Sqrt(float64(styleCounts[style]))
 				if heardArtists[artist] {
-					weight *= .15
+					weight *= .25
 				}
-				if heardGenres[genre] {
-					weight *= .5
+				if heardGenres[style] {
+					weight *= .6
 				}
-				weight /= math.Pow(8, float64(usedArtists[artist])) * math.Pow(4, float64(usedAlbums[album])) * math.Pow(2, float64(usedGenres[genre]))
-				if artist != "" && (artist == anchor || strings.EqualFold(t.Artist, anchor)) {
-					weight *= .1
+				weight /= (1 + 3*float64(usedArtists[artist])) * (1 + 2*float64(usedAlbums[album])) * (1 + styleUse)
+				if bridge {
+					weight *= 1.2
 				}
-				if negative[t.ID] > 0 {
-					weight /= 1 + 19*float64(negative[t.ID])
-				}
-				// Independent exponential clocks implement weighted sampling without replacement.
+				weight /= 1 + 19*skips
 				value = math.Log(max(draw(), math.SmallestNonzeroFloat64)) / weight
 			}
-			if value > bestValue {
-				best, bestValue = i, value
+			if tier < bestTier || value > bestValue {
+				best, bestTier, bestValue = i, tier, value
 			}
 		}
 		selected := remaining[best]
-		out = append(out, selected)
-		artist := artistKey(selected)
-		genre := genreKey(selected)
-		usedArtists[artist]++
-		usedGenres[genre]++
-		usedAlbums[albumKey(selected)]++
-		anchor = artist
+		out = append(out, selected.track)
+		remember(selected.group)
 		remaining = append(remaining[:best], remaining[best+1:]...)
 	}
 	return out
 }
-func selectExploring(state Context, tracks []library.Track, scores map[string]float64, n int, anchor string) []library.Track {
-	return exploratorySelection(state, tracks, scores, n, anchor, rand.Float64)
+func selectExploring(state Context, tracks []library.Track, scores map[string]float64, n int, issued []library.Track) []library.Track {
+	return exploratorySelection(state, tracks, scores, n, issued, rand.Float64)
 }

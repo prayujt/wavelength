@@ -388,6 +388,60 @@ func TestColdStartCandidatesAreArtistBalanced(t *testing.T) {
 	}
 }
 
+func TestFreshFeedDefersRecentSuggestionsForTheSameListener(t *testing.T) {
+	f := setup(t, nil, 9)
+	first := get(t, f, "alice", playfeed.Request{RequestID: "new-feed-first"})
+	f.service = playfeed.New(t.Context(), f.lib, f.store, f.history, nil, nil)
+	second := get(t, f, "alice", playfeed.Request{RequestID: "new-feed-second"})
+	third := get(t, f, "alice", playfeed.Request{RequestID: "new-feed-third"})
+	seen := map[string]bool{}
+	for _, page := range []playfeed.Page{first, second, third} {
+		if len(page.Items) != 3 {
+			t.Fatal(page)
+		}
+		for _, item := range page.Items {
+			if seen[item.Track.ID] {
+				t.Fatal("a fresh feed reused a suggestion before rotating through the catalog")
+			}
+			seen[item.Track.ID] = true
+		}
+	}
+	// Recent exposure alone cannot exhaust a small library.
+	if fourth := get(t, f, "alice", playfeed.Request{RequestID: "new-feed-fourth"}); len(fourth.Items) != 3 {
+		t.Fatal(fourth)
+	}
+	issued, err := f.store.RecentSuggestions(t.Context(), "bob", f.root, time.Now().Add(-time.Hour), 12)
+	if err != nil || len(issued) != 0 {
+		t.Fatal("suggestions crossed account boundaries", err)
+	}
+	issued, err = f.store.RecentSuggestions(t.Context(), "alice", f.root, time.Now().Add(time.Minute), 12)
+	if err != nil || len(issued) != 0 {
+		t.Fatal("suggestions crossed the time cutoff", err)
+	}
+}
+
+func TestRecentStoppedPlaybackIsEligibleAgainAfterCooldown(t *testing.T) {
+	f := setup(t, nil, 3)
+	track := f.tracks[0]
+	now := time.Now()
+	_, err := f.history.Create(t.Context(), listening.Session{ID: "recent-stopped", Owner: "alice", RootID: f.root, Track: track,
+		StartedAt: now.Add(-time.Minute), EndedAt: now, ListenedMS: 30000, Outcome: "stopped"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := get(t, f, "alice", playfeed.Request{RequestID: "before-listen-cooldown"}); !page.Exhausted || len(page.Items) != 2 {
+		t.Fatal(page)
+	}
+	_, err = f.history.Create(t.Context(), listening.Session{ID: "older-stopped", Owner: "bob", RootID: f.root, Track: track,
+		StartedAt: now.Add(-31 * time.Minute), EndedAt: now.Add(-30 * time.Minute), ListenedMS: 30000, Outcome: "stopped"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page := get(t, f, "bob", playfeed.Request{RequestID: "another-listener"}); !page.Exhausted || len(page.Items) != 3 {
+		t.Fatal(page)
+	}
+}
+
 type timeoutRanker struct{ calls atomic.Int32 }
 
 func (r *timeoutRanker) Recommend(ctx context.Context, _ playfeed.Context, _ []library.Track) ([]playfeed.Score, error) {
