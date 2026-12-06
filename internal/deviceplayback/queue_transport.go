@@ -254,11 +254,6 @@ func (s *Service) startQueueItem(d *queueDevice, run *queueRun, item QueueItem, 
 	switch {
 	case source.recheck:
 		// Never regroup during automatic advance, including after an explicit skip.
-		before, err := s.observeRoute(s.ctx, d.target, run.route)
-		if err != nil || !source.allows(before) || playSupport(before) != nil {
-			s.abandonQueue(d, run, &q, "held", "speaker_not_idle", true)
-			return false
-		}
 		run.startSource = source
 	case len(d.members) != 0:
 		run.route, err = s.prepareGroup(s.ctx, d.target, run.route)

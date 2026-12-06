@@ -212,14 +212,7 @@ func (s *Service) run(d *queueDevice, r *playRequest) {
 		reply(Result{}, ErrUnavailable)
 		return
 	}
-	if source.recheck {
-		before, err := s.observeRoute(s.ctx, r.target, route)
-		if err != nil || !source.allows(before) || playSupport(before) != nil {
-			s.revoke(r, link.Grant.ID)
-			reply(Result{}, ErrBusy)
-			return
-		}
-	} else if len(d.members) != 0 {
+	if !source.recheck && len(d.members) != 0 {
 		route, err = s.prepareGroup(s.ctx, r.target, route)
 		if err != nil {
 			s.revoke(r, link.Grant.ID)
@@ -272,7 +265,7 @@ func (s *Service) playAndConfirm(t target, route playbackRoute, source handoffSo
 
 func (s *Service) preparePlayback(t target, route playbackRoute, source handoffSource) error {
 	preparer, ok := s.provider.(playbackPreparer)
-	if !ok {
+	if !ok && !source.recheck {
 		return nil
 	}
 	before, err := s.observeRoute(s.ctx, t, route)
@@ -285,11 +278,14 @@ func (s *Service) preparePlayback(t target, route playbackRoute, source handoffS
 	if (source.recheck && !source.allows(before)) || (!source.recheck && !idleForPlay(before)) {
 		return ErrBusy
 	}
-	if before.Features&featureClearPlaylist == 0 {
-		return ErrUnsupported
-	}
 	if err := playSupport(before); err != nil {
 		return err
+	}
+	if !ok {
+		return nil
+	}
+	if before.Features&featureClearPlaylist == 0 {
+		return ErrUnsupported
 	}
 	if err := preparer.preparePlayback(s.ctx, route.coordinator); err != nil {
 		return err
