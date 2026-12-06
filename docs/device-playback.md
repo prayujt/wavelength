@@ -61,8 +61,9 @@ responses with the **same** request ID:
 Wavelength deduplicates within a running process for one hour (and while the
 request is active). There is no automatic resend after an HA transport error.
 
-Wavelength uses `media_player.play_media` and hands HA a short-lived audio grant
-for that track. Sonos then fetches audio from Wavelength, not through HA. The
+Before sending a new track, Wavelength clears the Sonos native queue, verifies
+it is empty, then sends `media_player.play_media` with one direct audio URL.
+Sonos fetches that file from Wavelength with a short-lived grant. The
 response contains status, and the listening session ID when recorded; never the
 bearer URL. The worker checks the selected entity's state via bounded polling:
 `playing` requires a good match on the issued stream URI, not merely a successful
@@ -102,6 +103,14 @@ ready. `append` and `insert_next` can also pick up immediately after a confirmed
 `PlayOnDevice` track on that device, without interrupting it, when the same
 listener owns the playback and the queue has no current item. A queue supports
 up to 200 pending entries and up to 50 copies per track in one list entry.
+
+MCP placement `replace_and_play` atomically replaces the pending entries and
+requests playback of the replacement list. It turns repeat off and skips a
+current Wavelength track owned by the same listener, or starts the list on an
+idle room. Supply the current queue revision and a request ID, just as for other
+mutations. The returned snapshot can show `starting` or `control_pending` while
+Wavelength confirms the transport. A busy room playing another source remains
+under that source's control.
 
 The action vocabulary also includes `pause`, `resume`, `skip`, `stop`, `seek`
 (with `position_ms`), and `set_repeat` (with `repeat_mode`). An adapter can
@@ -188,12 +197,16 @@ request ID; do not interpret acceptance as verified playback.
 
 ## Sonos native queue
 
-Wavelength's local player queue, Wavelength's room queue, and the speaker's
-native Sonos queue are independent. A Wavelength room queue sends one stream at
-a time and advances server-side. It does not mirror its pending entries into
-Sonos, import Sonos entries, or overwrite them when you clear Wavelength's
-queue. The Sonos Now Playing view can still show a source separately from its
-native queue.
+Wavelength advances its room queue server-side. Before each one-shot play or
+queued track, it clears the target's native Sonos queue through
+`media_player.clear_playlist`, checks the coordinator's queue with
+`sonos.get_queue`, and rechecks the source and grouping. If the clear can't be
+verified, playback doesn't start and a room queue keeps its entries with
+`native_queue_unconfirmed`. The next command plays a direct file on the
+coordinator with `enqueue: replace` using the Sonos integration's direct URI
+path. Sonos's Now Playing can show that file while its native queue is empty.
+Playback requires the configured Home Assistant Sonos integration to support
+both actions. Ordinary edits to a Wavelength queue don't send speaker commands.
 
 Use **Clear Sonos queue** only to remove the entire native queue, including
 entries added outside Wavelength. This separate operation uses Home Assistant's
@@ -203,12 +216,8 @@ Wavelength transport reservation. It does not join rooms, issue a stop, reset
 Now Playing, or change the Wavelength room queue. This is not a synchronization
 feature or a way to clear both queues with one command.
 
-Connect provides `ClearNativeQueue`; MCP provides `clear_native_queue`
-(`wavelength:write`) with one explicit `target` and a `request_id`:
-
-```json
-{"target":{"room_ids":["bedroom"]},"request_id":"example-native-clear"}
-```
+The app's explicit clear uses the `ClearNativeQueue` Connect RPC. Through MCP,
+normal play and queue start handle the native clear automatically.
 
 `acknowledged` means Home Assistant accepted the clear, not that Wavelength
 independently read the native queue back. Check the Sonos queue itself when that

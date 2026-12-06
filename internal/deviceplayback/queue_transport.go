@@ -69,9 +69,9 @@ func playSupport(o observation) error {
 	return nil
 }
 
-func (s *Service) queueTransport(ctx context.Context, d *queueDevice, owner string, q QueueSnapshot, m queueMutation, c QueueCommand) (QueueSnapshot, error) {
+func (s *Service) queueTransport(ctx context.Context, d *queueDevice, owner string, q QueueSnapshot, m queueMutation, c QueueCommand, adopted bool) (QueueSnapshot, error) {
 	run := d.run
-	if run != nil && (run.owner != owner || run.item == "" || run.item != q.CurrentItemID) {
+	if run != nil && (run.owner != owner || (!adopted && (run.item == "" || run.item != q.CurrentItemID))) {
 		return QueueSnapshot{}, ErrBusy
 	}
 	if run == nil {
@@ -160,6 +160,9 @@ func (s *Service) queueTransport(ctx context.Context, d *queueDevice, owner stri
 	q.StatusReason = "control_pending"
 	if err := s.saveQueue(ctx, owner, q.Revision, &q, m); err != nil {
 		return QueueSnapshot{}, err
+	}
+	if adopted {
+		s.attachDirectQueue(d, q.CurrentItemID)
 	}
 	// From here use the service context: a caller disconnect cannot roll back a
 	// durable intent. Never retry a command after any transport error.
@@ -251,11 +254,6 @@ func (s *Service) startQueueItem(d *queueDevice, run *queueRun, item QueueItem, 
 	switch {
 	case source.recheck:
 		// Never regroup during automatic advance, including after an explicit skip.
-		before, err := s.observeRoute(s.ctx, d.target, run.route)
-		if err != nil || !source.allows(before) || playSupport(before) != nil {
-			s.abandonQueue(d, run, &q, "held", "speaker_not_idle", true)
-			return false
-		}
 		run.startSource = source
 	case len(d.members) != 0:
 		run.route, err = s.prepareGroup(s.ctx, d.target, run.route)
@@ -268,6 +266,14 @@ func (s *Service) startQueueItem(d *queueDevice, run *queueRun, item QueueItem, 
 			s.abandonQueue(d, run, &q, "held", "speaker_not_idle", true)
 			return false
 		}
+	}
+	if err := s.preparePlayback(d.target, run.route, source); err != nil {
+		reason := "speaker_not_idle"
+		if errors.Is(err, ErrNativeQueueUnconfirmed) {
+			reason = "native_queue_unconfirmed"
+		}
+		s.abandonQueue(d, run, &q, "held", reason, true)
+		return false
 	}
 	if s.ctx.Err() != nil {
 		return false
@@ -398,9 +404,9 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, startDeadline, expire
 		return false
 	}
 	// Some Sonos transports acknowledge a stop but expose paused at zero.
-	// Only advance an explicit skip while the exact owned grant still matches.
-	pausedSkip := run.control == "skip" && matching && next.pausedAtStart() && len(q.Items) > 1
-	if idleForPlay(next) || pausedSkip || pausedEnd {
+	// Finish an explicit stop or skip only while the exact grant still matches.
+	pausedStop := (run.control == "stop" || run.control == "skip") && matching && next.pausedAtStart()
+	if idleForPlay(next) || pausedStop || pausedEnd {
 		if run.item == "" {
 			// Preserve the historical one-shot outcome without authorizing a
 			// subsequent command based on that less stringent heuristic.
@@ -424,7 +430,7 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, startDeadline, expire
 				outcome = "skipped"
 			}
 			s.finishRun(run, outcome)
-			s.advanceQueue(d, run, &q, run.control, handoffSource{recheck: true, contentID: next.ContentID, staleIdle: staleIdle, pausedReset: pausedSkip})
+			s.advanceQueue(d, run, &q, run.control, handoffSource{recheck: true, contentID: next.ContentID, staleIdle: staleIdle, pausedReset: pausedStop})
 		} else if naturalEnd {
 			s.finishRun(run, "completed")
 			source := handoffSource{recheck: true, contentID: next.ContentID, staleIdle: staleIdle, pausedReset: pausedEnd}

@@ -5,7 +5,7 @@ import (
 )
 
 type queueOperationInput struct {
-	Place     *queuePlaceInput     `json:"place,omitempty" jsonschema:"Add a batch by library ID, or replace pending items"`
+	Place     *queuePlaceInput     `json:"place,omitempty" jsonschema:"Add a batch, replace pending items, or replace the queue and play it immediately"`
 	Move      *queueMoveInput      `json:"move,omitempty" jsonschema:"Move a pending entry"`
 	Remove    *queueRemoveInput    `json:"remove,omitempty" jsonschema:"Remove a pending entry"`
 	Repeat    *queueRepeatInput    `json:"repeat,omitempty" jsonschema:"Set repeat mode"`
@@ -15,7 +15,7 @@ type queueOperationInput struct {
 }
 
 type queuePlaceInput struct {
-	Placement string            `json:"placement" jsonschema:"end, next, or replace_pending"`
+	Placement string            `json:"placement" jsonschema:"end, next, replace_pending, or replace_and_play"`
 	Tracks    []queueTrackInput `json:"tracks" jsonschema:"Ordered batch of library tracks; each can specify a copy count"`
 }
 
@@ -75,6 +75,8 @@ func (in updateDeviceQueueInput) command() (deviceplayback.QueueCommand, error) 
 			c.Action = "insert_next"
 		case "replace_pending":
 			c.Action = "replace"
+		case "replace_and_play":
+			c.Action = "replace_and_play"
 		default:
 			return invalid()
 		}

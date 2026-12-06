@@ -17,12 +17,13 @@ import (
 )
 
 var (
-	ErrDisabled    = errors.New("speaker playback is not configured")
-	ErrForbidden   = errors.New("you are not allowed to use speaker playback")
-	ErrInvalid     = errors.New("invalid speaker playback request")
-	ErrNotFound    = errors.New("playback device or track not found")
-	ErrBusy        = errors.New("speaker is busy, grouped, or the request ID is already in use")
-	ErrUnavailable = errors.New("speaker playback is unavailable")
+	ErrDisabled               = errors.New("speaker playback is not configured")
+	ErrForbidden              = errors.New("you are not allowed to use speaker playback")
+	ErrInvalid                = errors.New("invalid speaker playback request")
+	ErrNotFound               = errors.New("playback device or track not found")
+	ErrBusy                   = errors.New("speaker is busy, grouped, or the request ID is already in use")
+	ErrUnavailable            = errors.New("speaker playback is unavailable")
+	ErrNativeQueueUnconfirmed = errors.New("Sonos native queue could not be verified empty")
 )
 
 const grantLifetime = 3 * time.Hour
@@ -211,14 +212,7 @@ func (s *Service) run(d *queueDevice, r *playRequest) {
 		reply(Result{}, ErrUnavailable)
 		return
 	}
-	if source.recheck {
-		before, err := s.observeRoute(s.ctx, r.target, route)
-		if err != nil || !source.allows(before) || playSupport(before) != nil {
-			s.revoke(r, link.Grant.ID)
-			reply(Result{}, ErrBusy)
-			return
-		}
-	} else if len(d.members) != 0 {
+	if !source.recheck && len(d.members) != 0 {
 		route, err = s.prepareGroup(s.ctx, r.target, route)
 		if err != nil {
 			s.revoke(r, link.Grant.ID)
@@ -248,6 +242,9 @@ func (s *Service) run(d *queueDevice, r *playRequest) {
 }
 
 func (s *Service) playAndConfirm(t target, route playbackRoute, source handoffSource, grant string) (observation, error) {
+	if err := s.preparePlayback(t, route, source); err != nil {
+		return observation{}, err
+	}
 	ctx, cancel := context.WithTimeout(s.ctx, s.queueStartTimeout)
 	defer cancel()
 	if err := s.provider.play(ctx, route.coordinator, grant); errors.Is(err, errRejected) {
@@ -264,6 +261,46 @@ func (s *Service) playAndConfirm(t target, route playbackRoute, source handoffSo
 		}
 	}
 	return observation{}, nil
+}
+
+func (s *Service) preparePlayback(t target, route playbackRoute, source handoffSource) error {
+	preparer, ok := s.provider.(playbackPreparer)
+	if !ok && !source.recheck {
+		return nil
+	}
+	before, err := s.observeRoute(s.ctx, t, route)
+	if err != nil {
+		return err
+	}
+	if !before.available() {
+		return ErrUnavailable
+	}
+	if (source.recheck && !source.allows(before)) || (!source.recheck && !idleForPlay(before)) {
+		return ErrBusy
+	}
+	if err := playSupport(before); err != nil {
+		return err
+	}
+	if !ok {
+		return nil
+	}
+	if before.Features&featureClearPlaylist == 0 {
+		return ErrUnsupported
+	}
+	if err := preparer.preparePlayback(s.ctx, route.coordinator); err != nil {
+		return err
+	}
+	after, err := s.observeRoute(s.ctx, t, route)
+	if err != nil {
+		return err
+	}
+	// Clearing a stopped entry can leave the old source in place or reset
+	// the speaker to idle. Reject a new source or a resumed track.
+	idle := idleForPlay(after) && (after.ContentID == before.ContentID || after.ContentID == "" && !after.HasMediaMetadata)
+	if !idle && !(source.recheck && source.allows(after)) {
+		return ErrBusy
+	}
+	return playSupport(after)
 }
 
 func (s *Service) revoke(r *playRequest, id string) {

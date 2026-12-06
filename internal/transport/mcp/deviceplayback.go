@@ -32,7 +32,6 @@ func resolveRoomTarget(devices *deviceplayback.Service, owner, legacy string, ta
 
 func registerDevicePlayback(s *mcp.Server, devices *deviceplayback.Service) {
 	registerDeviceQueue(s, devices)
-	registerNativeQueueClear(s, devices)
 	add(s, "list_playback_rooms", "List authorized playback rooms by location. Select one room, or select multiple rooms from one location as a synchronized target. Read-only; does not group speakers or start audio.", false, false, func(ctx context.Context, _ struct{}) (object, error) {
 		user, err := auth.PersonalID(ctx, false)
 		if err != nil {

@@ -46,7 +46,7 @@ func (f *groupFixture) serve(w http.ResponseWriter, r *http.Request) {
 		if s == "" {
 			s = "idle"
 		}
-		attrs := map[string]any{"group_members": f.members[entity], "supported_features": queueFeatures | featureGrouping, "media_content_id": f.content[entity]}
+		attrs := map[string]any{"group_members": f.members[entity], "supported_features": queueFeatures | featureGrouping | featureClearPlaylist, "media_content_id": f.content[entity]}
 		if s == "playing" || s == "paused" {
 			attrs["media_duration"], attrs["media_position"] = 240, 0
 		}
@@ -54,6 +54,9 @@ func (f *groupFixture) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	action, ok := strings.CutPrefix(r.URL.Path, "/api/services/media_player/")
+	if r.URL.Path == "/api/services/sonos/get_queue" && r.URL.Query().Has("return_response") {
+		action, ok = "get_queue", true
+	}
 	if !ok || r.Method != http.MethodPost {
 		http.NotFound(w, r)
 		return
@@ -68,6 +71,12 @@ func (f *groupFixture) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.commands = append(f.commands, action+":"+msg.Entity)
+	if action == "get_queue" {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"service_response": map[string][]any{msg.Entity: {}},
+		})
+		return
+	}
 	if action == "join" {
 		if !f.ignoreJoins {
 			members := append([]string{msg.Entity}, msg.Members...)
@@ -232,7 +241,11 @@ func TestGroupedQueueRoutesAndReservesEverySpeaker(t *testing.T) {
 	if _, err := s.UpdateQueue(t.Context(), "oidc:a", id, q.Revision, "resume-one", QueueCommand{Action: "resume"}); !errors.Is(err, ErrBusy) {
 		t.Fatal(err)
 	}
-	want := []string{"join:" + roomBed, "play_media:" + roomBed, "media_stop:" + roomBed, "play_media:" + roomBed, "media_pause:" + roomBed}
+	want := []string{
+		"join:" + roomBed, "clear_playlist:" + roomBed, "get_queue:" + roomBed, "play_media:" + roomBed,
+		"media_stop:" + roomBed, "clear_playlist:" + roomBed, "get_queue:" + roomBed, "play_media:" + roomBed,
+		"media_pause:" + roomBed,
+	}
 	if got := f.sent(); !slices.Equal(got, want) {
 		t.Fatalf("commands %v, want %v", got, want)
 	}
@@ -252,7 +265,7 @@ func TestGroupedPlayReusesVerifiedCoordinator(t *testing.T) {
 	if len(copy.Items) != 2 || copy.State != "playing" || copy.CurrentItemID != copy.Items[0].ID {
 		t.Fatal(copy)
 	}
-	if got := f.sent(); !slices.Equal(got, []string{"play_media:" + roomDesk}) {
+	if got := f.sent(); !slices.Equal(got, []string{"clear_playlist:" + roomDesk, "get_queue:" + roomDesk, "play_media:" + roomDesk}) {
 		t.Fatal(got)
 	}
 }

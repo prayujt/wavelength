@@ -27,6 +27,10 @@ type nativeQueuePlayer interface {
 	clearNativeQueue(context.Context, string) error
 }
 
+type playbackPreparer interface {
+	preparePlayback(context.Context, string) error
+}
+
 // Home Assistant MediaPlayerEntityFeature values.
 const (
 	featurePause         = 1 << 0
@@ -100,8 +104,10 @@ func (h *homeAssistant) request(ctx context.Context, method, path string, body [
 }
 
 func (h *homeAssistant) play(ctx context.Context, entity, streamURL string) error {
+	// For Sonos and media type music, replace plays a direct URI. The play
+	// enqueue mode inserts the URI into the native queue and plays that entry.
 	body, _ := json.Marshal(map[string]string{
-		"entity_id": entity, "media_content_id": streamURL, "media_content_type": "music", "enqueue": "play",
+		"entity_id": entity, "media_content_id": streamURL, "media_content_type": "music", "enqueue": "replace",
 	})
 	return h.command(ctx, "play_media", body)
 }
@@ -114,6 +120,31 @@ func (h *homeAssistant) join(ctx context.Context, coordinator string, members []
 func (h *homeAssistant) clearNativeQueue(ctx context.Context, entity string) error {
 	body, _ := json.Marshal(map[string]string{"entity_id": entity})
 	return h.command(ctx, "clear_playlist", body)
+}
+
+func (h *homeAssistant) preparePlayback(ctx context.Context, entity string) error {
+	if err := h.clearNativeQueue(ctx, entity); err != nil {
+		return ErrNativeQueueUnconfirmed
+	}
+	body, _ := json.Marshal(map[string]string{"entity_id": entity})
+	resp, err := h.request(ctx, http.MethodPost, "/api/services/sonos/get_queue?return_response", body)
+	if err != nil {
+		return ErrNativeQueueUnconfirmed
+	}
+	defer resp.Body.Close()
+	var payload struct {
+		ServiceResponse map[string][]json.RawMessage `json:"service_response"`
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxStateBytes+1))
+	if resp.StatusCode != http.StatusOK || err != nil || len(data) > maxStateBytes ||
+		json.Unmarshal(data, &payload) != nil {
+		return ErrNativeQueueUnconfirmed
+	}
+	queue := payload.ServiceResponse[entity]
+	if queue == nil || len(queue) != 0 {
+		return ErrNativeQueueUnconfirmed
+	}
+	return nil
 }
 
 func (h *homeAssistant) control(ctx context.Context, entity, action string, positionMS int64) error {
