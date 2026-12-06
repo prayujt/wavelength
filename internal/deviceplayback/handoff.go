@@ -15,13 +15,13 @@ import (
 type handoffSource struct {
 	contentID                       string
 	recheck, staleIdle, pausedReset bool
-	endedAt                         time.Time // nonzero only for an observed natural paused reset
+	pausedSince                     time.Time // identifies the observed paused transition, when known
 }
 
 func (source handoffSource) allows(o observation) bool {
 	if source.pausedReset {
 		return o.ContentID == source.contentID && o.pausedAtStart() &&
-			(source.endedAt.IsZero() || o.StateSince.Equal(source.endedAt))
+			(source.pausedSince.IsZero() || o.StateSince.Equal(source.pausedSince))
 	}
 	return idleForPlay(o) && o.ContentID == source.contentID && (!source.staleIdle || o.idleWithoutMedia())
 }
@@ -64,7 +64,7 @@ func (s *Service) preflightStart(ctx context.Context, d *queueDevice, owner stri
 		!ownsSkippedPlayback(ctx, checker, observed.ContentID, owner, skipped) {
 		return playbackRoute{}, handoffSource{}, ErrBusy
 	}
-	return route, handoffSource{contentID: observed.ContentID, recheck: true, pausedReset: true}, playSupport(observed)
+	return route, handoffSource{contentID: observed.ContentID, recheck: true, pausedReset: true, pausedSince: observed.StateSince}, playSupport(observed)
 }
 
 func ownsSkippedPlayback(ctx context.Context, checker playbackSourceChecker, streamURL, owner string, q QueueSnapshot) bool {
@@ -72,7 +72,10 @@ func ownsSkippedPlayback(ctx context.Context, checker playbackSourceChecker, str
 		return false
 	}
 	switch {
-	case q.State == "unknown" && q.StatusReason == "control_unconfirmed":
+	case q.State == "unknown" && (q.StatusReason == "control_unconfirmed" || q.StatusReason == "observation_lost"),
+		q.State == "held" && q.StatusReason == "ownership_lost":
+		// A disconnected observer can leave its live grant on Sonos. Only
+		// replace it on an explicit skip of the owning listener's same track.
 		return checker.OwnsPlayback(ctx, streamURL, owner, q.Items[0].TrackID)
 	case q.State == "held" && q.StatusReason == "source_changed":
 		// After a failed handoff the speaker can retain the previous item's grant.
