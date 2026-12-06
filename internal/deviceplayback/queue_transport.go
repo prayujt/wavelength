@@ -435,7 +435,7 @@ func (s *Service) pollQueue(d *queueDevice, run *queueRun, startDeadline, expire
 			s.finishRun(run, "completed")
 			source := handoffSource{recheck: true, contentID: next.ContentID, staleIdle: staleIdle, pausedReset: pausedEnd}
 			if pausedEnd {
-				source.endedAt = next.StateSince
+				source.pausedSince = next.StateSince
 			}
 			s.advanceQueue(d, run, &q, "completed", source)
 		} else {

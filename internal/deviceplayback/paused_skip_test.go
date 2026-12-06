@@ -84,6 +84,78 @@ func TestExplicitSkipRecoversOnlyAnOwnedDetachedPausedStream(t *testing.T) {
 	}
 }
 
+type detachedQueueLinks struct{ handoffLinks }
+
+func (*detachedQueueLinks) OwnsPlayback(_ context.Context, stream, owner, track string) bool {
+	return owner == "oidc:a" && (stream == fixtureGrantURL(1) && track == "old" ||
+		stream == fixtureGrantURL(99) && track == "other")
+}
+
+func (*detachedQueueLinks) PlaybackUnavailable(context.Context, string) bool { return false }
+
+func TestReplaceAndPlayRecoversAnOwnedStreamAfterObservationIsLost(t *testing.T) {
+	for _, tc := range []struct {
+		name, state, reason string
+		restart             bool
+	}{
+		{"Home Assistant outage", "unknown", "observation_lost", false},
+		{"Wavelength restart", "held", "ownership_lost", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &queuePlayer{current: queueIdle(), commands: make(chan QueueCommand, 1)}
+			store := new(state.Memory)
+			links := new(detachedQueueLinks)
+			s, history := setupQueue(t, store, p)
+			s.links = links
+			const owner = "oidc:a"
+			change(t, s, owner, "0", "play-before-outage", copies("replace_and_play", "old", 1))
+			pull(t, history.started)
+			awaitQueue(t, s, "playing")
+			if tc.restart {
+				s.Close()
+				s, history = setupQueue(t, store, p)
+				s.links = links
+			} else {
+				p.mu.Lock()
+				p.stateErr = ErrUnavailable
+				p.mu.Unlock()
+			}
+			detached := awaitQueue(t, s, tc.state)
+			if detached.StatusReason != tc.reason {
+				t.Fatal(detached)
+			}
+			p.mu.Lock()
+			p.stateErr = nil
+			p.mu.Unlock()
+
+			zero, nonzero := 0., 18.
+			paused := observation{State: "paused", ContentID: fixtureGrantURL(1), Position: &zero, Features: queueFeatures}
+			replacement := copies("replace_and_play", "next", 1)
+			for _, unsafe := range []observation{
+				{State: "playing", ContentID: paused.ContentID, Position: &zero, Features: queueFeatures},
+				{State: "paused", ContentID: paused.ContentID, Position: &nonzero, Features: queueFeatures},
+				{State: "paused", ContentID: fixtureGrantURL(99), Position: &zero, Features: queueFeatures},
+			} {
+				p.set(unsafe)
+				if _, err := s.UpdateQueue(t.Context(), owner, "bed", detached.Revision, "unsafe-recovery", replacement); !errors.Is(err, ErrBusy) {
+					t.Fatalf("unsafe recovery: %v", err)
+				}
+			}
+			if got := snapshot(t, s, owner); got.Revision != detached.Revision || len(p.playURLs()) != 1 {
+				t.Fatal(got, p.playURLs())
+			}
+			p.set(paused)
+			change(t, s, owner, detached.Revision, "recover-after-outage", replacement)
+			if started := pull(t, history.started); started != "oidc:a:next:direct" {
+				t.Fatal(started)
+			}
+			if got := awaitQueue(t, s, "playing"); len(got.Items) != 1 || got.Items[0].TrackID != "next" || len(p.playURLs()) != 2 {
+				t.Fatal(got, p.playURLs())
+			}
+		})
+	}
+}
+
 func TestQueueStartAndSkipCanReplaceAnExpiredPausedStream(t *testing.T) {
 	for _, action := range []string{"start", "skip"} {
 		t.Run(action, func(t *testing.T) {

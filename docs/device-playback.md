@@ -112,6 +112,11 @@ mutations. The returned snapshot can show `starting` or `control_pending` while
 Wavelength confirms the transport. A busy room playing another source remains
 under that source's control.
 
+After Home Assistant becomes reachable again, an explicit skip or
+`replace_and_play` can recover a detached current item if Sonos reports it
+paused at zero and the live stream grant matches the same listener and track.
+Wavelength rechecks the source and room group before sending the new file.
+
 The action vocabulary also includes `pause`, `resume`, `skip`, `stop`, `seek`
 (with `position_ms`), and `set_repeat` (with `repeat_mode`). An adapter can
 reject unsupported controls. `stop` retains pending entries; `clear` applies
