@@ -236,7 +236,8 @@ func toolError(err error) *mcp.CallToolResult {
 		message = "The requested item was not found."
 	case errors.Is(err, deviceplayback.ErrDisabled), errors.Is(err, deviceplayback.ErrForbidden),
 		errors.Is(err, deviceplayback.ErrInvalid), errors.Is(err, deviceplayback.ErrBusy),
-		errors.Is(err, deviceplayback.ErrNotFound), errors.Is(err, deviceplayback.ErrUnavailable), errors.Is(err, deviceplayback.ErrUnsupported):
+		errors.Is(err, deviceplayback.ErrNotFound), errors.Is(err, deviceplayback.ErrUnavailable),
+		errors.Is(err, deviceplayback.ErrUnsupported), errors.Is(err, deviceplayback.ErrNativeQueueUnconfirmed):
 		message = err.Error()
 	case errors.Is(err, deviceplayback.ErrConflict):
 		message = "Queue revision or request ID conflicts. Read the target's queue before making a new edit."

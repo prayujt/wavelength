@@ -188,6 +188,8 @@ func devicePlaybackError(err error) error {
 		return connect.NewError(connect.CodeFailedPrecondition, deviceplayback.ErrUnsupported)
 	case errors.Is(err, deviceplayback.ErrBusy):
 		return connect.NewError(connect.CodeFailedPrecondition, deviceplayback.ErrBusy)
+	case errors.Is(err, deviceplayback.ErrNativeQueueUnconfirmed):
+		return connect.NewError(connect.CodeUnavailable, deviceplayback.ErrNativeQueueUnconfirmed)
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return failure(err)
 	default:

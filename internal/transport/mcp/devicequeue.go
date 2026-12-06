@@ -19,7 +19,7 @@ type updateDeviceQueueInput struct {
 	ExpectedRevision string               `json:"expected_revision" jsonschema:"Exact revision returned by get_device_queue; reread after a conflict"`
 	RequestID        string               `json:"request_id" jsonschema:"Unique intended command ID; reuse only when retrying this same command"`
 	Operation        *queueOperationInput `json:"operation,omitempty" jsonschema:"Preferred structured form: supply exactly one operation, without legacy action fields"`
-	Action           string               `json:"action,omitempty" jsonschema:"Legacy action: append, insert_next, replace, move, remove, clear, start, pause, resume, skip, stop, seek, or set_repeat"`
+	Action           string               `json:"action,omitempty" jsonschema:"Legacy action: append, insert_next, replace, replace_and_play, move, remove, clear, start, pause, resume, skip, stop, seek, or set_repeat"`
 	Tracks           []queueTrackInput    `json:"tracks,omitempty" jsonschema:"Tracks for append, insert_next, or replace"`
 	ItemID           string               `json:"item_id,omitempty" jsonschema:"Queue item ID for move or remove"`
 	BeforeItemID     string               `json:"before_item_id,omitempty" jsonschema:"For move place before this item ID; omit to move to end"`
@@ -57,7 +57,7 @@ func registerDeviceQueue(s *mcp.Server, devices *deviceplayback.Service) {
 		return deviceQueueObject(q), nil
 	})
 	open := true
-	mcp.AddTool(s, &mcp.Tool{Name: "update_device_queue", Description: "Edit a Wavelength room or synchronized-room queue, or control its playback. Supply target or legacy device_id; prefer operation over legacy action. Queue edits do not group speakers or start idle playback. Start can group and play aloud; use transport only for an explicitly requested speaker action. Requires wavelength:write and wavelength:stream.", InputSchema: roomInputSchema[updateDeviceQueueInput](), Annotations: &mcp.ToolAnnotations{DestructiveHint: &open, OpenWorldHint: &open}}, func(ctx context.Context, _ *mcp.CallToolRequest, in updateDeviceQueueInput) (*mcp.CallToolResult, object, error) {
+	mcp.AddTool(s, &mcp.Tool{Name: "update_device_queue", Description: "Edit a Wavelength room or synchronized-room queue, or control its playback. Supply target or legacy device_id; prefer operation over legacy action. Ordinary edits leave playback alone. The explicitly requested replace_and_play placement replaces the room queue, turns repeat off, and starts the new tracks, interrupting your current Wavelength playback if present. Starts can group speakers and play aloud. Requires wavelength:write and wavelength:stream.", InputSchema: roomInputSchema[updateDeviceQueueInput](), Annotations: &mcp.ToolAnnotations{DestructiveHint: &open, OpenWorldHint: &open}}, func(ctx context.Context, _ *mcp.CallToolRequest, in updateDeviceQueueInput) (*mcp.CallToolResult, object, error) {
 		user, err := auth.PersonalID(ctx, true)
 		if err == nil {
 			err = auth.RequireScope(ctx, auth.ScopeStream)

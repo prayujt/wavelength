@@ -14,7 +14,7 @@ func roomInputSchema[T any]() *jsonschema.Schema {
 		// Exactly one command in the structured form; a structured command
 		// and old flat fields cannot describe competing operations.
 		operation.MinProperties, operation.MaxProperties = jsonschema.Ptr(1), jsonschema.Ptr(1)
-		operation.Properties["place"].Properties["placement"].Enum = []any{"end", "next", "replace_pending"}
+		operation.Properties["place"].Properties["placement"].Enum = []any{"end", "next", "replace_pending", "replace_and_play"}
 		operation.Properties["repeat"].Properties["mode"].Enum = []any{"off", "one", "all"}
 		operation.Properties["transport"].Properties["action"].Enum = []any{"start", "pause", "resume", "skip", "stop"}
 		var legacyFields []*jsonschema.Schema

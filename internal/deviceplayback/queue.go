@@ -241,24 +241,33 @@ func (s *Service) UpdateQueue(ctx context.Context, owner, deviceID, expectedRevi
 	}
 
 	switch cmd.Action {
+	case "replace_and_play":
+		// A one-shot can be the active transport while an older room queue
+		// remains detached. Use the owned stream as the current item.
+		if d.run != nil && d.run.owner == owner && d.run.item == "" {
+			q.Items, q.CurrentItemID, q.PositionMS = nil, "", 0
+			q.State, q.StatusReason = "idle", ""
+		}
+		cmd.Action = "replace"
+		if err := s.editQueue(ctx, &q, cmd); err != nil {
+			return QueueSnapshot{}, err
+		}
+		q.RepeatMode = "off"
+		adopted := s.adoptDirect(ctx, d, owner, &q, true)
+		return s.queueTransport(ctx, d, owner, q, m, QueueCommand{Action: "skip"}, adopted)
 	case "start", "pause", "resume", "skip", "stop", "seek":
-		return s.queueTransport(ctx, d, owner, q, m, cmd)
+		return s.queueTransport(ctx, d, owner, q, m, cmd, false)
 	default:
 		if err := s.editQueue(ctx, &q, cmd); err != nil {
 			return QueueSnapshot{}, err
 		}
 		placesTracks := cmd.Action == "append" || cmd.Action == "insert_next" || (cmd.Action == "replace" && len(cmd.Tracks) > 0)
-		adopted := placesTracks && s.adoptDirect(ctx, d, owner, &q)
+		adopted := placesTracks && s.adoptDirect(ctx, d, owner, &q, false)
 		if err := s.saveQueue(ctx, owner, expectedRevision, &q, m); err != nil {
 			return QueueSnapshot{}, err
 		}
 		if adopted {
-			d.run.item = q.CurrentItemID
-			// One-shot Play already holds the device. Retain a queue lease
-			// across the handoff after the one-shot request has finished.
-			s.mu.Lock()
-			s.queueActive[d.ID] = true
-			s.mu.Unlock()
+			s.attachDirectQueue(d, q.CurrentItemID)
 		}
 		return q, nil
 	}
@@ -267,7 +276,7 @@ func (s *Service) UpdateQueue(ctx context.Context, owner, deviceID, expectedRevi
 // An edit may arm a natural handoff from a one-shot Play, not from a discovered
 // external stream. Use the already tracked grant and session without replaying
 // the track, issuing any command, or counting it twice.
-func (s *Service) adoptDirect(ctx context.Context, d *queueDevice, owner string, q *QueueSnapshot) bool {
+func (s *Service) adoptDirect(ctx context.Context, d *queueDevice, owner string, q *QueueSnapshot, includePaused bool) bool {
 	run := d.run
 	if run == nil || run.owner != owner || run.item != "" || run.directTrack == "" || q.State != "idle" || q.CurrentItemID != "" {
 		return false
@@ -279,12 +288,20 @@ func (s *Service) adoptDirect(ctx context.Context, d *queueDevice, owner string,
 		}
 	}
 	before, err := s.observeRoute(ctx, d.target, run.route)
-	if err != nil || before.State != "playing" || !before.hasContent(run.link.URL) {
+	if err != nil || (before.State != "playing" && !(includePaused && before.State == "paused")) || !before.hasContent(run.link.URL) {
 		return false
 	}
 	q.Items = insertItems(q.Items, 0, []QueueItem{current})
-	q.CurrentItemID, q.PositionMS, q.State = current.ID, run.progress.pos, "playing"
+	q.CurrentItemID, q.PositionMS, q.State = current.ID, run.progress.pos, before.State
 	return true
+}
+
+func (s *Service) attachDirectQueue(d *queueDevice, item string) {
+	d.run.item = item
+	// One-shot Play already holds the device. Keep the lease across the handoff.
+	s.mu.Lock()
+	s.queueActive[d.ID] = true
+	s.mu.Unlock()
 }
 
 func validQueueCommand(c QueueCommand) bool {
@@ -295,7 +312,7 @@ func validQueueCommand(c QueueCommand) bool {
 		return false
 	}
 	switch c.Action {
-	case "append", "insert_next", "replace":
+	case "append", "insert_next", "replace", "replace_and_play":
 		if len(c.Tracks) == 0 && c.Action != "replace" {
 			return false
 		}
@@ -320,7 +337,7 @@ func validQueueCommand(c QueueCommand) bool {
 	default:
 		return false
 	}
-	return (len(c.Tracks) == 0 || c.Action == "append" || c.Action == "insert_next" || c.Action == "replace") &&
+	return (len(c.Tracks) == 0 || c.Action == "append" || c.Action == "insert_next" || c.Action == "replace" || c.Action == "replace_and_play") &&
 		(c.ItemID == "" || c.Action == "move" || c.Action == "remove") &&
 		(c.BeforeItemID == "" || c.Action == "move") &&
 		(c.RepeatMode == "" || c.Action == "set_repeat") &&

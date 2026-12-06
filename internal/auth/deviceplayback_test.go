@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	pb "github.com/prayujt/wavelength/gen/wavelength/v1"
@@ -30,7 +31,7 @@ func TestDevicePlaybackMCPAndConnect(t *testing.T) {
 	hash := sha256.Sum256([]byte(issuer.URL + "\x00alice"))
 	owner := "oidc:" + hex.EncodeToString(hash[:])
 	var mu sync.Mutex
-	commands, nativeClears := 0, 0
+	commands, nativeClears, queueReads, stops := 0, 0, 0, 0
 	stream := ""
 	ha := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -42,7 +43,7 @@ func TestDevicePlaybackMCPAndConnect(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/services/media_player/play_media":
 			var in map[string]string
-			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&in) != nil || len(in) != 4 || in["entity_id"] != "media_player.bedroom" || in["media_content_type"] != "music" || in["enqueue"] != "play" || !strings.Contains(in["media_content_id"], "/play/") {
+			if r.Method != http.MethodPost || json.NewDecoder(r.Body).Decode(&in) != nil || len(in) != 4 || in["entity_id"] != "media_player.bedroom" || in["media_content_type"] != "music" || in["enqueue"] != "replace" || !strings.Contains(in["media_content_id"], "/play/") || nativeClears != commands+2 || queueReads != commands+1 {
 				t.Error("unexpected speaker action")
 				w.WriteHeader(400)
 				return
@@ -59,12 +60,24 @@ func TestDevicePlaybackMCPAndConnect(t *testing.T) {
 			}
 			nativeClears++
 			w.WriteHeader(200)
+		case "/api/services/sonos/get_queue":
+			var in map[string]string
+			if r.Method != http.MethodPost || !r.URL.Query().Has("return_response") || json.NewDecoder(r.Body).Decode(&in) != nil || in["entity_id"] != "media_player.bedroom" || nativeClears != commands+2 {
+				t.Error("unexpected native queue read")
+				w.WriteHeader(400)
+				return
+			}
+			queueReads++
+			_, _ = w.Write([]byte(`{"service_response":{"media_player.bedroom":[]}}`))
+		case "/api/services/media_player/media_stop":
+			stops++
+			stream = ""
 		case "/api/states/media_player.bedroom":
 			state := "idle"
 			if stream != "" {
 				state = "playing"
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"entity_id": "media_player.bedroom", "state": state, "attributes": map[string]any{"supported_features": 512 | 8192, "media_content_id": stream}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"entity_id": "media_player.bedroom", "state": state, "attributes": map[string]any{"supported_features": 512 | 4096 | 8192, "media_content_id": stream}})
 		default:
 			t.Error("unexpected Home Assistant endpoint")
 			w.WriteHeader(404)
@@ -139,11 +152,17 @@ func TestDevicePlaybackMCPAndConnect(t *testing.T) {
 	if err != nil || clear.Msg.GetStatus() != pb.NativeQueueClearStatus_NATIVE_QUEUE_CLEAR_STATUS_ACKNOWLEDGED {
 		t.Fatal(clear, err)
 	}
-	args := map[string]any{"target": map[string]any{"room_ids": []string{"bed", "den"}}, "request_id": native.RequestId}
-	tool(t, mcp, "clear_native_queue", args, true)
-	args["target"] = map[string]any{"room_ids": []string{"bed"}}
-	if again := tool(t, mcp, "clear_native_queue", args, false); again["status"] != "acknowledged" {
-		t.Fatal(again)
+	if again, err := api.ClearNativeQueue(ctx, rpcRequest(noStream.Access, native)); err != nil || again.Msg.GetStatus() != pb.NativeQueueClearStatus_NATIVE_QUEUE_CLEAR_STATUS_ACKNOWLEDGED {
+		t.Fatal(again, err)
+	}
+	tools, err := mcp.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, listed := range tools.Tools {
+		if listed.Name == "clear_native_queue" {
+			t.Fatal("standalone native clear must not be exposed through MCP")
+		}
 	}
 	mu.Lock()
 	clears, plays := nativeClears, commands
@@ -178,5 +197,33 @@ func TestDevicePlaybackMCPAndConnect(t *testing.T) {
 	var sessions int
 	if err := db.QueryRow("SELECT count(*) FROM listening_sessions WHERE owner=? AND track_id=?", owner, track).Scan(&sessions); err != nil || sessions != 1 {
 		t.Fatal(sessions, err)
+	}
+	want := tool(t, mcp, "update_device_queue", map[string]any{
+		"target": map[string]any{"room_ids": []string{"bed"}}, "expected_revision": got.Msg.Revision,
+		"request_id": "play-exact-from-mcp", "operation": map[string]any{
+			"place": map[string]any{"placement": "replace_and_play", "tracks": []map[string]any{{"track_id": track}}},
+		},
+	}, false)
+	items := want["items"].([]any)
+	pending := items[len(items)-1].(map[string]any)["id"]
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		current := tool(t, mcp, "get_device_queue", map[string]any{"device_id": "bed"}, false)
+		if current["state"] == "playing" && current["current_item_id"] == pending {
+			if current["repeat_mode"] != "off" || len(current["items"].([]any)) != 1 {
+				t.Fatal(current)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(current)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	mu.Lock()
+	clears, plays, readbacks, skips := nativeClears, commands, queueReads, stops
+	mu.Unlock()
+	if clears != 3 || plays != 2 || readbacks != 2 || skips != 1 {
+		t.Fatalf("exact play issued %d clears, %d readbacks, %d stops, %d plays", clears, readbacks, skips, plays)
 	}
 }
