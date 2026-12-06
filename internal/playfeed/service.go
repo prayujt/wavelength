@@ -11,7 +11,6 @@ import (
 	"regexp"
 	"slices"
 	"sort"
-	"strings"
 	"sync"
 	"time"
 
@@ -214,28 +213,18 @@ func (s *Service) generate(ctx context.Context, owner string, in Request) (Page,
 	if err != nil {
 		return page, "error", err
 	}
-	// Recent event detail controls immediate repeat/skip exclusions. The model's
-	// long-term preferences include the listener's entire recorded history.
-	preferences(history.Sessions, time.Now(), excluded)
+	state.AsOf = time.Now().UTC()
+	excludeRecent(history.Sessions, state.AsOf, excluded)
 	state.Preferences, err = s.history.Preferences(ctx, owner, s.root)
 	if err != nil {
 		return page, "error", err
 	}
-	state.AsOf = time.Now().UTC()
 	for _, session := range history.Sessions[:min(20, len(history.Sessions))] {
 		track := session.Track
 		track.Path = ""
 		state.Recent = append(state.Recent, RecentListen{Track: track, StartedAt: session.StartedAt, UpdatedAt: session.UpdatedAt, EndedAt: session.EndedAt, ListenedMS: session.ListenedMS, PositionMS: session.PositionMS, Playing: session.Playing, Outcome: session.Outcome, ChangeReason: session.ChangeReason})
 	}
 	ids := sortedIDs(excluded)
-	available, err := s.store.Count(ctx, s.root, ids)
-	if err != nil {
-		return page, "error", err
-	}
-	if available == 0 {
-		page.Exhausted = true
-		return page, "empty", nil
-	}
 	revision, err := s.lib.Revision(ctx)
 	if err != nil {
 		return page, "error", err
@@ -244,58 +233,31 @@ func (s *Service) generate(ctx context.Context, owner string, in Request) (Page,
 		Owner     string
 		RequestID string
 		Revision  int64
+		Excluded  []string
 		State     Context
-	}{owner, in.RequestID, revision, state})
+	}{owner, in.RequestID, revision, ids, state})
 	key := fmt.Sprintf("%x", sha256.Sum256(raw))
-	candidates, err := s.candidates(ctx, key, state, nil)
+	candidates, err := s.candidates(ctx, key, state, ids)
 	if err != nil {
 		return page, "error", err
 	}
-	usable := pool{tracks: []library.Track{}, scores: candidates.scores, source: candidates.source}
-	for _, t := range candidates.tracks {
-		if !excluded[t.ID] {
-			usable.tracks = append(usable.tracks, t)
-		}
+	if len(candidates.tracks) == 0 {
+		page.Exhausted = true
+		return page, "empty", nil
 	}
-	// A large manual queue or a later page may exclude the cached pool. Refill from
-	// the remaining catalog so pagination can reach the entire available library.
-	if len(usable.tracks) < min(in.PageSize, available) {
-		exclusions := append([]string{}, ids...)
-		for _, t := range candidates.tracks {
-			exclusions = append(exclusions, t.ID)
-		}
-		extraRaw, _ := json.Marshal(exclusions)
-		extraKey := key + fmt.Sprintf("%x", sha256.Sum256(extraRaw))
-		extra, err := s.candidates(ctx, extraKey, state, exclusions)
-		if err != nil {
-			return page, "error", err
-		}
-		usable.tracks = append(usable.tracks, extra.tracks...)
-		scores := map[string]float64{}
-		for id, score := range usable.scores {
-			scores[id] = score
-		}
-		for id, score := range extra.scores {
-			scores[id] = score
-		}
-		usable.scores = scores
-		if extra.source == "fallback" {
-			usable.source = "fallback"
-		}
+	issued, err := s.store.RecentSuggestions(ctx, owner, s.root, state.AsOf.Add(-rotationWindow), 12)
+	if err != nil {
+		return page, "error", err
 	}
-	anchor := state.Seed.Artist
-	if len(state.Upcoming) > 0 {
-		anchor = state.Upcoming[len(state.Upcoming)-1].Artist
-	}
-	selected := selectExploring(state, usable.tracks, usable.scores, in.PageSize, anchor)
+	selected := selectExploring(state, candidates.tracks, candidates.scores, in.PageSize, issued)
 	for _, track := range selected {
 		page.Items = append(page.Items, Item{ID: rand.Text(), Track: track})
 	}
-	page.Exhausted = available <= len(selected)
+	page.Exhausted = len(candidates.tracks) <= len(selected)
 	if !page.Exhausted {
 		page.NextCursor = rand.Text()
 	}
-	return page, usable.source, nil
+	return page, candidates.source, nil
 }
 func sortedIDs(ids map[string]bool) []string {
 	out := make([]string, 0, len(ids))
@@ -305,56 +267,20 @@ func sortedIDs(ids map[string]bool) []string {
 	sort.Strings(out)
 	return out
 }
-func preferences(sessions []listening.Session, now time.Time, excluded map[string]bool) []Preference {
-	byID := map[string]*Preference{}
+func excludeRecent(sessions []listening.Session, now time.Time, excluded map[string]bool) {
 	for _, session := range sessions {
-		if session.Outcome == "" || session.Outcome == "stopped" {
-			continue
-		}
-		p := byID[session.Track.ID]
-		if p == nil {
-			t := session.Track
-			t.Path = ""
-			p = &Preference{Track: t}
-			byID[t.ID] = p
-		}
 		at := session.StartedAt
 		if session.EndedAt.After(at) {
 			at = session.EndedAt
+		} else if session.UpdatedAt.After(at) {
+			at = session.UpdatedAt
 		}
-		p.ListenedMS += session.ListenedMS
-		if at.After(p.LastPlayedAt) {
-			p.LastPlayedAt = at
-		}
-		fraction := 0.0
-		if session.Track.Duration > 0 {
-			fraction = float64(session.ListenedMS) / (session.Track.Duration * 1000)
-		}
-		switch {
-		case session.Outcome == "completed" || fraction >= .8:
-			p.Completed++
-		case session.Outcome == "skipped" && session.ChangeReason == "next" && session.ListenedMS < 10000 && (session.Track.Duration <= 0 || fraction < .1):
-			p.EarlySkips++
-			if now.Sub(at) < 2*time.Hour {
-				excluded[session.Track.ID] = true
-			}
-		case session.Outcome == "skipped":
-			p.OtherSkips++
-		}
-		// Recent actual playback should not immediately loop back into autoplay.
-		if now.Sub(at) < 15*time.Minute && session.ListenedMS > 0 {
+		earlySkip := session.Outcome == "skipped" && session.ChangeReason == "next" && session.ListenedMS < 10000 &&
+			(session.Track.Duration <= 0 || float64(session.ListenedMS) < session.Track.Duration*100)
+		if (earlySkip && now.Sub(at) < 2*time.Hour) || (session.ListenedMS > 0 && now.Sub(at) < 15*time.Minute) {
 			excluded[session.Track.ID] = true
 		}
 	}
-	out := make([]Preference, 0, len(byID))
-	for _, p := range byID {
-		out = append(out, *p)
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].LastPlayedAt.After(out[j].LastPlayedAt) })
-	if len(out) > 50 {
-		out = out[:50]
-	}
-	return out
 }
 func favoriteArtists(state Context) []string {
 	counts := map[string]int{}
@@ -407,10 +333,7 @@ func (s *Service) candidates(ctx context.Context, key string, state Context, exc
 		if err != nil {
 			return pool{}, err
 		}
-		scores := map[string]float64{}
-		for _, t := range tracks {
-			scores[t.ID] = fallbackScore(state, t)
-		}
+		scores := fallbackScores(state, tracks)
 		source := "fallback"
 		// With neither listening evidence nor an explicit seed there is no taste
 		// context to rank. Bootstrap immediately rather than waiting on a model
@@ -424,7 +347,7 @@ func (s *Service) candidates(ctx context.Context, key string, state Context, exc
 			}
 			if err == nil && validScores(ranked, tracks) {
 				for _, rank := range ranked {
-					scores[rank.TrackID] = rank.Value
+					scores[rank.TrackID] = .65*rank.Value + .35*scores[rank.TrackID]
 				}
 				source = "jev"
 			}
@@ -466,23 +389,27 @@ func validScores(scores []Score, tracks []library.Track) bool {
 	}
 	return len(allowed) == 0
 }
-func fallbackScore(state Context, t library.Track) float64 {
-	score := .4
-	if strings.EqualFold(t.Genre, state.Seed.Genre) && t.Genre != "" {
-		score += .15
-	}
-	if strings.EqualFold(t.Artist, state.Seed.Artist) && t.Artist != "" {
-		score += .15
-	}
+func fallbackScores(state Context, tracks []library.Track) map[string]float64 {
+	preferences := make(map[string]Preference, len(state.Preferences))
+	artistAffinity := map[string]float64{}
 	for _, p := range state.Preferences {
-		if t.ID == p.Track.ID {
-			score += math.Min(.2, float64(p.Completed)*.04)
-			score -= math.Min(.35, float64(p.EarlySkips)*.15)
-			score -= math.Min(.1, float64(p.OtherSkips)*.02)
-		}
-		if t.Artist == p.Track.Artist && p.Completed > 0 {
-			score += .02
+		preferences[p.Track.ID] = p
+		if artist := artistKey(p.Track); artist != "" && p.Completed > 0 {
+			artistAffinity[artist] += .025
 		}
 	}
-	return math.Max(0, math.Min(1, score))
+	seedStyle := styleKey(state.Seed)
+	scores := make(map[string]float64, len(tracks))
+	for _, t := range tracks {
+		score := .4 + min(.1, artistAffinity[artistKey(t)])
+		if matches(styleKey(t), seedStyle) {
+			score += .08
+		}
+		p := preferences[t.ID]
+		score += min(.2, float64(p.Completed)*.04)
+		score -= min(.35, float64(p.EarlySkips)*.15)
+		score -= min(.1, float64(p.OtherSkips)*.02)
+		scores[t.ID] = max(0, min(1, score))
+	}
+	return scores
 }

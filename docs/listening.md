@@ -71,8 +71,9 @@ it neither downloads music nor changes a saved queue. See
 
 Start with a unique `request_id`, optional `seed_track_id`, ordered
 `queued_track_ids` (current and manual upcoming tracks), and temporary
-`excluded_track_ids`. The default page size is 10, maximum 25; each exclusion
-list has at most 1,000 IDs. Use `next_cursor` for subsequent pages and stop when
+`excluded_track_ids`. The default requested size is 10 and the maximum is 25.
+New pages contain up to three picks. Each exclusion list has at most 1,000 IDs.
+Use `next_cursor` for subsequent pages and stop when
 `exhausted` is true. Requests are idempotent for 24 hours; reuse with different
 input conflicts. Cursors are opaque, bound to the owner and library, and expire
 after an hour without use. A feed retains at most 100 pages, with at most 128
@@ -82,21 +83,28 @@ then one request per second per listener (`resource_exhausted`); retries of save
 requests do not rerank. Issued pages are stable, except that deleted tracks are
 removed. Unissued pages read current listening history and queue context.
 
-The ranker uses up to 500 listening sessions from the last 90 days, summarized
-into at most 50 track preferences. Completion and substantial listening are
-positive signals. An explicit Next within 10 seconds and 10% of the track is a
-strong negative signal for that recording, withheld for two hours. Other track
-changes are weaker context; pauses, stops and unfinished sessions are not
-dislikes. Recently heard recordings are withheld for 15 minutes. Candidate
-sampling mixes favorite artists with the rest of the catalog, and selection
-penalizes consecutive/repeated artists. Unknown songs remain eligible.
+The ranker uses lifetime track preferences and the latest 20 listening events.
+Completion and substantial listening are positive signals. In those recent
+events, an explicit Next within 10 seconds and 10% of the track withholds the
+recording for two hours. Actual playback withholds a recording for 15 minutes,
+including a session that was stopped. Other track changes are weaker context.
+
+Selection carries a short sequence of recently heard and queued tracks across
+refills, and considers up to 12 suggestions issued for the same listener in the
+past 90 minutes. Fresh suggestions take priority. With alternatives available,
+the picker avoids adjacent artists and albums and breaks a run of two tracks in
+the same style. Related tags such as Alternative and Rock or Original Score and
+Soundtrack share that style. A small preference for a related transition can
+help the first track lead out of the current queue. Small catalogs can reuse
+recent suggestions once the alternatives are exhausted.
 
 With the existing backend-only `WAVELENGTH_JEV_API_KEY`, Jev ranks a bounded
-pool of up to 120 catalog candidates using musical metadata, current/manual
-queue context, and the compact listening summary. Account IDs, file paths,
+pool of up to 120 eligible catalog candidates using musical metadata, current/manual
+queue context, and listening preferences. Account IDs, file paths,
 credentials and media URLs are excluded. This is separate from recording-match
-ranking for downloads. Ranking work has a 12-second bound and a short context
-cache; provider errors or invalid answers use local preference/diversity scoring.
+ranking for downloads. A provider call has a three-second budget within the
+12-second request bound. The picker blends model scores with local preferences
+and uses local scores when the provider response is unavailable or invalid.
 The service exposes `wavelength_play_feed_requests_total`,
 `wavelength_play_feed_duration_seconds` and `wavelength_play_feed_items` (histogram),
 with bounded source/outcome labels and no user/track IDs.
@@ -135,12 +143,11 @@ intentional early skips do not establish taste. Exploration retains a bounded Je
 score nudge. Empty, unseeded histories start without a model request; later ranking
 has a three-second budget and falls back to local evidence on provider timeouts.
 
-Cold-start candidate pools do not reserve two-thirds of slots for inferred favorite
-artists. Catalog sampling balances artists so large discographies and soundtrack
-albums cannot dominate the candidate pool by track count. Exploratory selection
-favors unfamiliar artists/genres, downweights repeats within the batch, and preserves
-queued/seed/recent-skip exclusions. Jev receives the same confidence/exploration
-policy rather than being instructed to overfit sparse lifetime totals.
+Candidate sampling balances artists across the catalog. Once confidence reaches
+50%, up to a quarter of candidates are reserved for familiar artists. Exploratory
+selection favors unfamiliar artists and styles while using the same rotation as
+personalized picks. Recent suggestions affect that rotation only. Listening
+events establish the preference profile.
 
 Request and cursor replay semantics are unchanged: an issued page stays stable on
 retry; only newly generated pages sample fresh exploration. Existing queued tracks

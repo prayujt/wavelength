@@ -93,5 +93,5 @@ type Store interface {
 	Continue(context.Context, string, string, string) (Continuation, error)
 	Save(context.Context, string, string, Request, string, Page) (Receipt, error)
 	Candidates(context.Context, string, []string, []string, int) ([]library.Track, error)
-	Count(context.Context, string, []string) (int, error)
+	RecentSuggestions(context.Context, string, string, time.Time, int) ([]library.Track, error)
 }
