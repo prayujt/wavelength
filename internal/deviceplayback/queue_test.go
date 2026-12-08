@@ -445,6 +445,43 @@ func TestQueueDoesNotSendPlayWithoutDurableIntent(t *testing.T) {
 	}
 }
 
+func TestReportedSonosPositionAdvancesWhileItsSampleIsStale(t *testing.T) {
+	at := time.Now()
+	position, duration := 7., 100.
+	playing := observation{State: "playing", StateSince: at, Position: &position, PositionAt: at, Duration: &duration}
+	p := newPlaybackProgress(playing, at.Add(time.Second))
+	check := func(want int64, active bool) {
+		t.Helper()
+		if got := p.progress(active); got.PositionMS != want || got.ListenedMS != 0 {
+			t.Fatalf("reported %+v, want position %d without listening credit", got, want)
+		}
+	}
+	check(8000, true)
+	p.sample(playing, at.Add(4*time.Second), 3*time.Second)
+	check(11000, true)
+	playing.PositionAt = at.Add(7 * time.Second)
+	p.sample(playing, at.Add(7*time.Second), 3*time.Second)
+	check(14000, true)
+
+	paused := playing
+	paused.State, paused.StateSince = "paused", at.Add(10*time.Second)
+	p.sample(paused, paused.StateSince, 3*time.Second)
+	check(14000, false)
+	p.sample(paused, at.Add(13*time.Second), 3*time.Second)
+	check(14000, false)
+	playing.StateSince = at.Add(16 * time.Second)
+	p.sample(playing, playing.StateSince, 3*time.Second)
+	check(14000, true)
+	p.sample(playing, at.Add(19*time.Second), 3*time.Second)
+	check(17000, true)
+
+	// A real seek with a new observation can move progress backwards.
+	seekPos := 5.
+	playing.Position, playing.PositionAt = &seekPos, at.Add(22*time.Second)
+	p.sample(playing, playing.PositionAt, 3*time.Second)
+	check(5000, true)
+}
+
 func TestNaturalEndEvidenceIsSeparateFromListeningCredit(t *testing.T) {
 	at := time.Now()
 	zero, duration := 0., 240.
