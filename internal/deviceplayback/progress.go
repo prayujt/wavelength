@@ -21,6 +21,7 @@ type playbackProgress struct {
 	last                                         observation
 	lastAt, began, motionAt                      time.Time
 	baseline, pos, listened, duration, motionPos int64
+	reportedPos                                  int64
 	missed                                       int
 	wallClock, discontinuous                     bool
 }
@@ -28,8 +29,49 @@ type playbackProgress struct {
 func newPlaybackProgress(first observation, now time.Time) playbackProgress {
 	pos, known := millis(first.Position)
 	duration, _ := millis(first.Duration)
+	reportedPos := pos
+	if known {
+		reportedPos = positionAtObservation(first, pos, duration, now)
+	}
 	return playbackProgress{last: first, lastAt: now, began: now, baseline: pos, pos: pos, duration: duration,
-		wallClock: known && pos <= min(2000, duration/10) && duration > 0}
+		reportedPos: reportedPos,
+		wallClock:   known && pos <= min(2000, duration/10) && duration > 0}
+}
+
+// Home Assistant reports the position at media_position_updated_at. A Sonos
+// stream can keep this sample for the entire track even while it plays.
+func positionAtObservation(o observation, pos, duration int64, now time.Time) int64 {
+	if duration <= 0 {
+		return pos
+	}
+	if o.State == "playing" && !o.PositionAt.IsZero() {
+		anchor := o.PositionAt
+		if o.StateSince.After(anchor) {
+			anchor = o.StateSince
+		}
+		pos += max(0, now.Sub(anchor).Milliseconds())
+	}
+	return min(pos, duration)
+}
+
+func (p *playbackProgress) updateReportedPosition(next observation, pos, previous int64, newer bool, now time.Time) {
+	if !newer && pos != previous {
+		return // An older measurement cannot establish a new position.
+	}
+	estimate := positionAtObservation(next, pos, p.duration, now)
+	switch {
+	case !p.discontinuous && p.duration > 0:
+		floor := p.reportedPos
+		if pos == previous {
+			// Keep moving when the speaker repeats a sample, even if its timestamp changes.
+			floor += now.Sub(p.lastAt).Milliseconds()
+		}
+		estimate = min(p.duration, max(estimate, floor))
+	case pos == previous && (next.State == "paused" || p.last.State == "paused"):
+		// A pause or resume can leave the last raw sample unchanged.
+		estimate = max(estimate, p.reportedPos)
+	}
+	p.reportedPos = estimate
 }
 
 func (p *playbackProgress) interrupt() {
@@ -71,6 +113,7 @@ func (p *playbackProgress) sample(next observation, now time.Time, cadence time.
 				p.motionPos = pos
 			}
 		}
+		p.updateReportedPosition(next, pos, previous, newer, now)
 		p.pos = pos
 	}
 	p.last, p.lastAt, p.missed, p.discontinuous = next, now, 0, false
@@ -120,5 +163,5 @@ func (p *playbackProgress) naturalEnd(end observation, matching bool, now time.T
 }
 
 func (p *playbackProgress) progress(playing bool) listening.Progress {
-	return listening.Progress{PositionMS: p.pos, ListenedMS: p.listened, Playing: playing}
+	return listening.Progress{PositionMS: p.reportedPos, ListenedMS: p.listened, Playing: playing}
 }
