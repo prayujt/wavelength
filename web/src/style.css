@@ -1092,6 +1092,28 @@ label {
   border-radius: 6px;
   padding: 20px;
 }
+.job-detail.has-approval {
+  scroll-padding-bottom: 72px;
+  padding-bottom: 0;
+}
+.recording-approval {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px -20px 0;
+  padding: 10px 14px;
+  background: var(--surface-raised);
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.recording-approval .button {
+  min-height: 44px;
+  flex-shrink: 0;
+}
 .job-detail h2 {
   font-size: 14px;
 }
@@ -1203,6 +1225,10 @@ label {
 }
 .command-input > svg {
   color: var(--muted);
+}
+.tabs.command-scope {
+  padding: 0 16px;
+  border-bottom: 1px solid var(--border);
 }
 .command-results {
   max-height: min(55dvh, 470px);

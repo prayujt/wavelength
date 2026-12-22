@@ -109,6 +109,8 @@ test('catalog discovery exposes exact saved matches and album imports', async ({
   await preview(page);
   await page.getByRole('tab', { name: 'Search', exact: true }).click();
   await page.getByRole('textbox', { name: 'Artists, songs, albums…' }).fill('June Atlas');
+  await expect(page.getByRole('button', { name: 'Search the catalog' })).toBeVisible();
+  await page.getByRole('button', { name: 'Catalog', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Discover album Night swimming' })).toBeVisible();
   await page.getByRole('button', { name: 'Discover album Night swimming' }).click();
   await page.getByRole('button', { name: 'Download album', exact: true }).click();
@@ -127,7 +129,9 @@ test('ambiguous downloads can choose a source and resume the existing job', asyn
   await page
     .getByRole('button', { name: 'Select Night swimming (Official Audio)', exact: true })
     .click();
-  await page.getByRole('button', { name: 'Download selected recording', exact: true }).click();
+  const approve = page.getByRole('button', { name: 'Download selected recording', exact: true });
+  await expect(approve).toBeInViewport({ ratio: 1 });
+  await approve.click();
   await expect(
     page.getByText('1 of 1 ready', { exact: true }).filter({ visible: true }),
   ).toBeVisible({ timeout: 15000 });

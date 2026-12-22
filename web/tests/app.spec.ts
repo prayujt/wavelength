@@ -475,6 +475,37 @@ test('discovery identifies existing downloads and allows direct playback', async
   await expect(page.locator('.now-playing')).toContainText('First Light');
 });
 
+test('library songs are playable while album results are pending', async ({
+  page,
+}) => {
+  await signedIn(page);
+  await page.goto('/');
+  await page.keyboard.press('Control+k');
+  const dialog = page.getByRole('dialog', { name: 'Search music' });
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    '**/wavelength.v1.LibraryService/ListAlbums',
+    async (route) => {
+      await pending;
+      await route.fallback();
+    },
+  );
+  try {
+    await dialog.getByRole('combobox').fill('light');
+    await dialog.getByRole('combobox').press('Enter');
+    await expect(
+      dialog.getByRole('option', { name: /First Light.*Play/ }),
+    ).toBeVisible();
+    await expect(dialog.getByText('Searching your library…')).toBeVisible();
+  } finally {
+    release();
+  }
+  await expect(dialog.getByText('Searching your library…')).toBeHidden();
+});
+
 test('Cmd/Ctrl+K searches library and external music with different actions', async ({
   page,
 }, info) => {
@@ -485,15 +516,26 @@ test('Cmd/Ctrl+K searches library and external music with different actions', as
     name: 'Search music',
     exact: true,
   });
+  const searches: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/wavelength.v1.DiscoveryService/Search'))
+      searches.push(request.postDataJSON().query);
+  });
+  await page.clock.install();
   await dialog.getByRole('combobox').fill('light');
+  await page.clock.runFor(1000);
   await expect(
     dialog.getByRole('option', { name: /First Light.*In library.*Play/ }),
   ).toBeVisible();
+  expect(searches).toEqual([]);
+  await dialog.getByRole('button', { name: 'Full search' }).click();
+  await page.clock.runFor(1000);
   await expect(
     dialog.getByRole('option', {
       name: /New Light.*Not downloaded.*Download/,
     }),
   ).toBeVisible();
+  expect(searches).toEqual(['light']);
   await page.screenshot({ path: info.outputPath('search.png') });
   const queued = page.waitForRequest(
     '**/wavelength.v1.IngestionService/CreateImport',
@@ -508,6 +550,9 @@ test('Cmd/Ctrl+K searches library and external music with different actions', as
     page.getByRole('dialog', { name: 'Review download' }),
   ).toHaveCount(0);
   await page.keyboard.press('Meta+k');
+  await expect(
+    dialog.getByRole('button', { name: 'Library only' }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('combobox').press('ArrowDown');
   await dialog.getByRole('combobox').press('Enter');
@@ -535,9 +580,10 @@ test('external artist and release pages preserve selection while browsing', asyn
   ).toBeVisible();
 });
 
-test('an uncertain download can choose a recording and retry', async ({
+test('mobile approval stays visible after choosing a recording in a long download', async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   await signedIn(page);
   const job = {
     id: 'import-1',
@@ -549,6 +595,10 @@ test('an uncertain download can choose a recording and retry', async ({
         state: 'needs_selection',
         error: 'Choose a recording',
       },
+      ...Array.from({ length: 39 }, (_, i) => ({
+        state: 'queued',
+        metadata: { ...external, title: 'Song ' + (i + 2) },
+      })),
     ],
   };
   await page.route('**/wavelength.v1.IngestionService/*', (route) =>
@@ -566,7 +616,13 @@ test('an uncertain download can choose a recording and retry', async ({
   const request = page.waitForRequest(
     '**/wavelength.v1.IngestionService/RetryImport',
   );
-  await page.getByRole('button', { name: 'Retry remaining' }).click();
+  const retry = page.getByRole('button', { name: 'Retry remaining' });
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('1 recording selected')).toBeInViewport();
+  await page.screenshot({ path: info.outputPath('approval.png') });
+  await page.locator('.job-detail').evaluate((el) => (el.scrollTop = 1100));
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  await retry.click();
   expect((await request).postDataJSON()).toMatchObject({
     id: 'import-1',
     overrides: [{ sourceRef: { provider: 'youtube', id: 'BaW_jenozKc' } }],
@@ -840,6 +896,7 @@ test('search summaries distinguish a partially saved result set from fully in li
   await page.keyboard.press('Control+k');
   const palette = page.getByRole('dialog', { name: 'Search music' });
   await palette.getByRole('combobox').fill('The Morning');
+  await palette.getByRole('button', { name: 'Full search' }).click();
   await expect(palette.locator('.library-summary')).toContainText(
     'Fully in library',
   );
@@ -1003,6 +1060,7 @@ test('global search shows album ownership before opening the album', async ({
   await page.keyboard.press('Control+k');
   const dialog = page.getByRole('dialog', { name: 'Search music' });
   await dialog.getByRole('combobox').fill('The Morning');
+  await dialog.getByRole('button', { name: 'Full search' }).click();
   await expect(
     dialog.getByRole('option', { name: /Next Chapter.*Fully in library/ }),
   ).toBeVisible();

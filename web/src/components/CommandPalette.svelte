@@ -35,6 +35,7 @@
     openDiscover: (query: string) => void;
     close: () => void;
   } = $props();
+  let fullSearch = $state(false);
   let query = $state('');
   let tracks = $state<Track[]>([]);
   let albums = $state<Album[]>([]);
@@ -227,38 +228,56 @@
     tracks = [];
     albums = [];
     artists = [];
-    external = undefined;
     localError = '';
-    externalError = '';
     if (!text) {
       localLoading = false;
-      externalLoading = false;
       return;
     }
     const controller = new AbortController();
     localLoading = true;
-    externalLoading = true;
     const localTimer = setTimeout(() => {
       const options = { signal: controller.signal };
-      Promise.all([
-        api.library.listTracks({ query: text, limit: 6 }, options),
-        api.library.listAlbums({ query: text, limit: 3 }, options),
-        api.library.listArtists({ query: text, limit: 3 }, options),
-      ])
-        .then(([songs, records, people]) => {
-          if (!controller.signal.aborted) {
-            tracks = songs.tracks;
-            albums = records.albums;
-            artists = people.artists;
-          }
-        })
-        .catch((cause) => {
-          if (!controller.signal.aborted) localError = errorMessage(cause);
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) localLoading = false;
-        });
+      // Album and artist listings each build the catalog. Show songs independently.
+      const { signal } = options;
+      void Promise.allSettled([
+        api.library
+          .listTracks({ query: text, limit: 6 }, options)
+          .then((result) => {
+            if (!signal.aborted) tracks = result.tracks;
+          }),
+        api.library
+          .listAlbums({ query: text, limit: 3 }, options)
+          .then((result) => {
+            if (!signal.aborted) albums = result.albums;
+          }),
+        api.library
+          .listArtists({ query: text, limit: 3 }, options)
+          .then((result) => {
+            if (!signal.aborted) artists = result.artists;
+          }),
+      ]).then((responses) => {
+        if (signal.aborted) return;
+        localLoading = false;
+        const failure = responses.find(
+          (result) => result.status === 'rejected',
+        );
+        if (failure) localError = errorMessage(failure.reason);
+      });
     }, 150);
+    return () => {
+      controller.abort();
+      clearTimeout(localTimer);
+    };
+  });
+  $effect(() => {
+    const text = query.trim();
+    external = undefined;
+    externalError = '';
+    checkingAlbums = false;
+    externalLoading = false;
+    if (!fullSearch || !text) return;
+    const controller = new AbortController();
+    externalLoading = true;
     const externalTimer = setTimeout(() => {
       api.discovery
         .search({ query: text, limit: 5 }, { signal: controller.signal })
@@ -282,7 +301,6 @@
     }, 600);
     return () => {
       controller.abort();
-      clearTimeout(localTimer);
       clearTimeout(externalTimer);
     };
   });
@@ -320,6 +338,12 @@
         ?.scrollIntoView({ block: 'nearest' });
     } else if (event.key === 'Enter' && results[active]) {
       event.preventDefault();
+      // Enter while typing must not silently promote a library search to Discover.
+      if (
+        results[active].key === 'discover-search' &&
+        (localLoading || externalLoading)
+      )
+        return;
       void choose(results[active]);
     }
   }
@@ -331,15 +355,30 @@
       bind:this={input}
       bind:value={query}
       role="combobox"
-      aria-label="Search all music"
+      aria-label="Search music"
       aria-expanded="true"
       aria-controls={`${id}-results`}
       aria-autocomplete="list"
       aria-activedescendant={results[active] ? `${id}-${active}` : undefined}
-      placeholder="Search library and new music…"
+      placeholder={fullSearch
+        ? 'Search library and new music…'
+        : 'Search your library…'}
       onkeydown={keydown}
       autocomplete="off"
     /><kbd>esc</kbd>
+  </div>
+  <div class="tabs command-scope" role="group" aria-label="Search scope">
+    {#each [false, true] as includeExternal}
+      <button
+        class:active={fullSearch === includeExternal}
+        aria-pressed={fullSearch === includeExternal}
+        onclick={() => {
+          fullSearch = includeExternal;
+          active = 0;
+          input.focus();
+        }}>{includeExternal ? 'Full search' : 'Library only'}</button
+      >
+    {/each}
   </div>
   <div
     class="command-results"
@@ -416,11 +455,15 @@
         Library: {localError}
       </p>{/if}{#if externalError}<p class="command-message error-text">
         Discovery: {externalError}
-      </p>{/if}{#if query.trim() && !results.length && !localLoading && !externalLoading && !localError && !externalError}<div
+      </p>{/if}{#if query.trim() && results[0]?.key === 'discover-search' && !localLoading && !externalLoading && !localError && !externalError}<div
         class="command-empty"
       >
-        <Music2 size={24} /><strong>No results for “{query}”</strong><span
-          >Try another artist, album, or song.</span
+        <Music2 size={24} /><strong
+          >No {fullSearch ? '' : 'library '}results for “{query}”</strong
+        ><span
+          >{fullSearch
+            ? 'Try another artist, album, or song.'
+            : 'Choose Full search to include new music.'}</span
         >
       </div>{/if}
   </div>
@@ -431,7 +474,7 @@
       >{#if external?.tracks.length}<LibraryStatus
           {saved}
           total={external.tracks.length}
-        />{:else}Library + Discover{/if}</span
+        />{:else}{fullSearch ? 'Library + Discover' : 'Library only'}{/if}</span
     >
   </div>
 </Modal>

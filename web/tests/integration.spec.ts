@@ -306,6 +306,7 @@ test('global search recognizes an imported provider reference and plays it witho
     exact: true,
   });
   await dialog.getByRole('combobox').fill('Imported');
+  await dialog.getByRole('button', { name: 'Full search' }).click();
   const playable = dialog.getByRole('option', {
     name: /Imported Tone.*In library.*Play/,
   });

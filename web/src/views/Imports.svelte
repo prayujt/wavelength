@@ -200,6 +200,16 @@
   }
 </script>
 
+{#snippet retryButton(job: ImportJob)}
+  <button class="button primary" disabled={busy} onclick={() => mutate('retry')}
+    ><RefreshCw size={14} />{busy
+      ? 'Retrying…'
+      : completed === job.items.length
+        ? 'Retry playlist'
+        : 'Retry remaining'}</button
+  >
+{/snippet}
+
 <header class="page-heading">
   <div>
     <h1>Downloads</h1>
@@ -250,7 +260,11 @@
           ></a
         >{/each}
     </div>
-    {#if selected}<section class="job-detail">
+    {#if selected}
+      {@const choices = Object.keys(overrides).length}
+      {@const showApproval =
+        choices > 0 && !active(selected) && selected.state !== 'completed'}
+      <section class="job-detail" class:has-approval={showApproval}>
         <div class="section-heading">
           <div>
             <h2>
@@ -343,16 +357,9 @@
               ><X size={14} />{completed
                 ? 'Cancel remaining'
                 : 'Cancel download'}</button
-            >{/if}{#if !active(selected) && selected.state !== 'completed'}<button
-              class="button primary"
-              disabled={busy}
-              onclick={() => mutate('retry')}
-              ><RefreshCw size={14} />{busy
-                ? 'Retrying…'
-                : completed === selected.items.length
-                  ? 'Retry playlist'
-                  : 'Retry remaining'}</button
-            >{/if}{#if completed}<button
+            >{/if}{#if !showApproval && !active(selected) && selected.state !== 'completed'}{@render retryButton(
+              selected,
+            )}{/if}{#if completed}<button
               class="button secondary"
               disabled={busy}
               onclick={playCompleted}><Play size={14} /> Play downloaded</button
@@ -361,6 +368,15 @@
         {#if completed}<p class="small-text muted download-hint">
             Completed songs are available in your library.
           </p>{/if}
+        {#if showApproval}
+          <div class="recording-approval">
+            <span role="status"
+              >{choices}
+              {choices === 1 ? 'recording' : 'recordings'} selected</span
+            >
+            {@render retryButton(selected)}
+          </div>
+        {/if}
       </section>{/if}
   </div>{/if}
 {#if total > 20}<div class="pagination">

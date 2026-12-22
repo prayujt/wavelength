@@ -162,9 +162,12 @@ function ExternalSong({ track, imported }: { track: ExternalTrack; imported?: st
 export function DiscoverScreen() {
   const params = useLocalSearchParams<{ q?: string }>(),
     [input, setInput] = useState({ param: params.q, value: params.q || '' }),
-    [local, setLocal] = useState(false),
+    [scope, setScope] = useState({ param: params.q, local: !params.q }),
     api = useAPI(),
     player = usePlayer();
+  // Artist links explicitly request discovery with a prefilled query.
+  const local = scope.param === params.q ? scope.local : !params.q;
+  const setLocal = (local: boolean) => setScope({ param: params.q, local });
   const search = input.param === params.q ? input.value : params.q || '';
   const setSearch = (value: string) => setInput({ param: params.q, value });
   const query = useDebounced(search.trim());
@@ -214,8 +217,8 @@ export function DiscoverScreen() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 12, gap: 8 }}
       >
-        <Pill title="Catalog" active={!local} onPress={() => setLocal(false)} icon={Radio} />
         <Pill title="Your library" active={local} onPress={() => setLocal(true)} icon={Check} />
+        <Pill title="Catalog" active={!local} onPress={() => setLocal(false)} icon={Radio} />
       </ScrollView>
       {query.length < 2 ? (
         !local && !search.trim() ? (
@@ -736,6 +739,16 @@ export function SourcesScreen() {
                 {candidate.reason}
               </Txt>
             </Press>
+            {selected?.ref && selected.ref.id === candidate.ref?.id && (
+              <Button
+                title={
+                  params.replace ? 'Replace with selected recording' : 'Download selected recording'
+                }
+                icon={ArrowDownToLine}
+                onPress={submit}
+                style={{ marginHorizontal: 16, marginBottom: 14 }}
+              />
+            )}
             <Press
               label={`Preview ${candidate.title}`}
               onPress={async () => {
@@ -765,14 +778,6 @@ export function SourcesScreen() {
           </View>
         ))
       )}
-      <View style={{ padding: 24 }}>
-        <Button
-          title={params.replace ? 'Replace with selected recording' : 'Download selected recording'}
-          icon={ArrowDownToLine}
-          onPress={submit}
-          disabled={!selected}
-        />
-      </View>
     </Screen>
   );
 }

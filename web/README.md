@@ -2,10 +2,10 @@
 
 A Svelte 5 + TypeScript client for Wavelength's Connect RPC API. It includes OIDC
 sign-in, library browsing, dedicated artist/album pages, artwork, playback and a
-saved queue, stored lyrics, playlists, managed downloads, and revocable sharing. Cmd/Ctrl+K searches
-the library and external music catalog together, with explicit Play or Review
-download actions. Bookmarks and listening history remain available
-through the API; they do not have screens yet.
+saved queue, stored lyrics, playlists, managed downloads, and revocable sharing.
+Cmd/Ctrl+K searches your saved library by default. Choose **Full search** to
+include external music until you close the search box. Bookmarks and listening
+history remain available through the API but do not have screens yet.
 
 ## Downloading music
 
